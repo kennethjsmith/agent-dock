@@ -138,6 +138,20 @@ final class TerminalBridge: @unchecked Sendable {
         }
     }
 
+    /// Close the tab on this terminal device. To scripting, each Terminal tab is a window of its own, so
+    /// this closes that window, and only if it holds just this one tab. If something besides the shell is
+    /// still running in it, Terminal asks first, as it does when you close a tab yourself.
+    func close(tty: String) {
+        queue.async {
+            let tabs = self.scanUnlocked()
+            guard let tab = tabs.first(where: { $0.tty == tty }),
+                  tabs.filter({ $0.windowID == tab.windowID }).count == 1 else { return }
+            let e = Self.event("core", "clos")
+            e.setParam(Self.window(id: tab.windowID), forKeyword: Self.fcc("----"))
+            _ = try? e.sendEvent(options: [.waitForReply], timeout: 3)
+        }
+    }
+
     /// scan() for use inside the queue.
     private func scanUnlocked() -> [TermTab] {
         var result: [TermTab] = []

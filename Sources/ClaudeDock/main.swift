@@ -1,4 +1,5 @@
 import AppKit
+import ClaudeProcess
 import Combine
 import ServiceManagement
 
@@ -12,6 +13,16 @@ if let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count {
 if let i = arguments.firstIndex(of: "--focus"), i + 1 < arguments.count {
     TerminalBridge().focus(tty: arguments[i + 1])
     RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+    exit(0)
+}
+if let i = arguments.firstIndex(of: "--quit"), i + 1 < arguments.count {
+    let tty = arguments[i + 1]
+    guard let pid = ClaudeScanner().scan()[tty] else {
+        print("no claude on \(tty)")
+        exit(1)
+    }
+    SessionStore.endChat(pid, on: tty, closeTab: arguments.contains("--close"), terminal: TerminalBridge())
+    RunLoop.main.run(until: Date().addingTimeInterval(1.5))   // the tab closes on the bridge's queue
     exit(0)
 }
 if arguments.contains("--swipe-test") {

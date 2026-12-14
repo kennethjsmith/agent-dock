@@ -13,6 +13,7 @@ scripts/tests.sh --filter SessionStore
 .build/debug/ClaudeDock --snapshot <dir> --large
 .build/debug/ClaudeDock --snapshot <dir> --wallpaper <image>   # with that picture behind, for screenshots
 .build/debug/ClaudeDock --focus /dev/ttys003 # bring that tab forward
+.build/debug/ClaudeDock --quit /dev/ttys003  # end the claude on that terminal (add --close to close its tab)
 .build/debug/ClaudeDock --swipe-test         # its own dock: fakes drags, swipes and × clicks on
                                              # whatever starts peeking, prints what's left each time
 ```
@@ -22,8 +23,9 @@ scripts/tests.sh --filter SessionStore
 cover the hook's summaries, the event state machine, how hooks, tab titles and transcripts merge into
 one status (including what's flagged, what peeks and what makes a sound), dismissing and bringing back,
 tab-title parsing, text formatting, the peek tabs' animation and gestures, panel and peek layout, process
-detection and command lines, the progress estimate (step counts, turn history, the bar and the time left),
-who gets the step-count note, the sound menu's ▶, and `install-hooks.py` (run against a throwaway home folder).
+detection and command lines, the check before a chat is quit, the progress estimate (step counts, turn
+history, the bar and the time left), who gets the step-count note, the sound menu's ▶, and
+`install-hooks.py` (run against a throwaway home folder).
 
 ## Files
 

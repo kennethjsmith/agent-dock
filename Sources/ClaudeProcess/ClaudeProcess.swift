@@ -11,12 +11,15 @@ public enum ClaudeProcess {
         public var tdev: dev_t
         /// The kernel's short name for it (p_comm, at most 16 characters).
         public var name: String
+        /// It has exited and is waiting for its parent to collect it.
+        public var zombie = false
 
-        public init(pid: pid_t, ppid: pid_t, tdev: dev_t, name: String) {
+        public init(pid: pid_t, ppid: pid_t, tdev: dev_t, name: String, zombie: Bool = false) {
             self.pid = pid
             self.ppid = ppid
             self.tdev = tdev
             self.name = name
+            self.zombie = zombie
         }
 
         init(_ kp: kinfo_proc) {
@@ -26,6 +29,7 @@ public enum ClaudeProcess {
             name = withUnsafeBytes(of: kp.kp_proc.p_comm) { raw in
                 String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
             }
+            zombie = kp.kp_proc.p_stat == SZOMB
         }
     }
 
@@ -36,6 +40,16 @@ public enum ClaudeProcess {
         if name == "claude" { return true }
         guard let p = path() else { return false }
         return p.hasSuffix("/claude") || p.contains("/claude/versions/")
+    }
+
+    /// Whether `pid` is still a claude on this terminal. Asked before signalling a pid remembered from
+    /// an earlier scan: that claude may have exited since, and its pid gone to another process.
+    public static func isClaude(_ pid: pid_t, on tty: String,
+                                info: (pid_t) -> Info? = ClaudeProcess.info,
+                                path: (pid_t) -> String? = ClaudeProcess.path,
+                                ttyName: (dev_t) -> String? = ClaudeProcess.ttyName) -> Bool {
+        guard pid > 1, let p = info(pid), !p.zombie, ttyName(p.tdev) == tty else { return false }
+        return isClaude(name: p.name, path: { path(pid) })
     }
 
     public static func info(_ pid: pid_t) -> Info? {

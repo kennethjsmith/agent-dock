@@ -57,6 +57,8 @@ final class SessionStore: ObservableObject {
     private let scanner = ClaudeScanner()
     private let io = DispatchQueue(label: "claude-dock.io", qos: .utility)
     private var tracks: [String: Track] = [:]
+    /// Terminal device → the claude running on it, as of the last scan.
+    private var pids: [String: pid_t] = [:]
     private var timer: Timer?
     private var busy = false
     private var firstPass = true
@@ -87,6 +89,28 @@ final class SessionStore: ObservableObject {
             sessions[i].needsYou = false
         }
         terminal.focus(tty: s.tty)
+    }
+
+    /// End this chat with SIGTERM, which Claude Code handles by putting the terminal back as it found it and
+    /// exiting (`claude --resume` picks the chat up again). closeTab: then close its Terminal tab, once Claude
+    /// has gone (or after 5 seconds; Terminal asks first if something is still running in it).
+    func quit(_ s: Session, closeTab: Bool) {
+        guard let pid = pids[s.tty] else { return }
+        let tty = s.tty, terminal = self.terminal
+        DispatchQueue.global(qos: .userInitiated).async {
+            Self.endChat(pid, on: tty, closeTab: closeTab, terminal: terminal)
+        }
+    }
+
+    /// quit(), given the claude's pid. Blocks for up to 5 seconds when closing the tab: call off the main thread.
+    nonisolated static func endChat(_ pid: pid_t, on tty: String, closeTab: Bool, terminal: TerminalBridge) {
+        // The pid comes from a scan up to a second old: make sure it's still this tab's claude.
+        guard ClaudeProcess.isClaude(pid, on: tty) else { return }
+        kill(pid, SIGTERM)
+        guard closeTab else { return }
+        let deadline = Date().addingTimeInterval(5)
+        while ClaudeProcess.isClaude(pid, on: tty) && Date() < deadline { usleep(100_000) }
+        terminal.close(tty: tty)
     }
 
     /// Swiped away without going to the tab. A finished or failed turn counts as seen. An ask stops
@@ -173,6 +197,7 @@ final class SessionStore: ObservableObject {
 
     func merge(_ s: Snap, terminalFront: Bool, now: Date = Date()) {
         automationBlocked = s.scan.error == TerminalBridge.notAuthorized
+        pids = s.ttys
         if history.add(s.turns) { turnLengths = history.sorted }
         let tabByTTY = Dictionary(s.scan.tabs.map { ($0.tty, $0) }, uniquingKeysWith: { a, _ in a })
         let order = s.ttys.keys.sorted { a, b in
@@ -289,7 +314,8 @@ final class SessionStore: ObservableObject {
             let shown = st == .done || st == .idle ? Fmt.firstLine(detail) : Fmt.singleLine(detail)
             out.append(Session(tty: tty, number: out.count + 1, name: name, status: st, detail: shown,
                                since: tr.since, needsYou: needs, isViewed: viewed, hooked: hook != nil,
-                               sinceKnown: tr.sinceKnown, quiet: tr.quiet && st.isAsk, turnStart: turnStart, steps: steps))
+                               sinceKnown: tr.sinceKnown, quiet: tr.quiet && st.isAsk, turnStart: turnStart, steps: steps,
+                               inTerminal: tab != nil))
             tracks[tty] = tr
         }
         tracks = tracks.filter { s.ttys[$0.key] != nil }

@@ -453,6 +453,9 @@ final class DockController {
                     self?.dismiss([s.id])
                 })
             }
+            menu.addItem(.separator())
+            addQuitItems(for: s, to: menu)
+            menu.addItem(.separator())
         }
         let flagged = store.sessions.filter { $0.needsYou && !$0.quiet }
         if flagged.count > 1 || (s == nil && !flagged.isEmpty) {
@@ -461,7 +464,7 @@ final class DockController {
         if let label = store.undoLabel {
             menu.addItem(ActionItem(label) { [weak self] in self?.store.undoDismiss() })
         }
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
         let skins = NSMenu()
         for s in Skin.all {
             skins.addItem(ActionItem(s.name, checked: prefs.skinID == s.id) { [weak self] in self?.prefs.skinID = s.id })
@@ -481,6 +484,18 @@ final class DockController {
         menu.addItem(ActionItem("Quit Claude Dock") { NSApp.terminate(nil) })
         let p = win.convertPoint(fromScreen: NSEvent.mouseLocation)
         menu.popUp(positioning: nil, at: view.convert(p, from: nil), in: view)
+    }
+
+    /// Ending a chat: quit Claude and leave the tab at the shell, or close the tab as well.
+    private func addQuitItems(for s: Session, to menu: NSMenu) {
+        let quit = ActionItem("Quit this chat") { [weak self] in self?.store.quit(s, closeTab: false) }
+        quit.toolTip = "Ends Claude in this tab, which stays open at the shell. claude --resume picks the chat up again."
+        menu.addItem(quit)
+        if s.inTerminal {
+            let close = ActionItem("Close this tab") { [weak self] in self?.store.quit(s, closeTab: true) }
+            close.toolTip = "Quits Claude, then closes its Terminal tab. claude --resume picks the chat up again."
+            menu.addItem(close)
+        }
     }
 
     /// The progress bar on working rows, and whether to ask Claude for its own step counts.

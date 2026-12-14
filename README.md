@@ -61,6 +61,13 @@ finished steps went, and the bar is drawn brighter than a guess from history. Yo
 your chats. Sessions already open get the note after `/clear` or a restart. Scripted runs (`claude -p`, or
 a program driving claude) never get it, so their output stays clean.
 
+**Ending a chat:** right-click its row or its peek tab. **Quit this chat** ends Claude and leaves the tab
+open at the shell; **Close this tab** ends Claude and then closes the Terminal tab. Either way
+`claude --resume` picks the chat up again. Claude is ended as `kill` would (SIGTERM), which Claude Code
+handles by putting the terminal back as it was and exiting, so a turn that's running stops where it is.
+If Claude hasn't gone after 5 seconds, or something else is still running in the tab, Terminal asks
+before closing it, as it does when you close a tab yourself.
+
 Right-click the panel (or use the ≡ / ⋯ button) for **Skin**, **Large size**, **Peek out when Claude needs you**,
 the progress and sound settings, **Open at login**, and **Quit**.
 
@@ -142,8 +149,8 @@ took ~750 ms. Five bulk `get` events take ~40 ms on a background queue.
 
 ## Limitations
 
-- Terminal.app only. Sessions in other terminal apps are listed but can't be focused, and get no
-  title-based status.
+- Terminal.app only. Sessions in other terminal apps are listed but can't be focused or have their tab
+  closed (Quit this chat works), and get no title-based status.
 - It reads Claude Code's tab-title glyphs and transcript markers, which aren't a public interface, so a
   Claude Code update can break part of the detection.
 - Approval detection has been checked with simulated hook events more than with real prompts.

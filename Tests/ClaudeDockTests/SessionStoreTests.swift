@@ -174,6 +174,14 @@ final class SessionStoreTests {
         #expect(cues == [.finished])
     }
 
+    /// "Close this tab" is offered only for a session in a Terminal tab (not another terminal app).
+    @Test func knowsWhetherTheSessionIsInATerminalTab() {
+        pass([], title: "✳ proj", at: 1000)
+        #expect(session.inTerminal)
+        pass([], title: nil, at: 1001)
+        #expect(!session.inTerminal)
+    }
+
     @Test func peekOrderIsMostUrgentFirst() {
         let other = "/dev/ttys002"
         let a = hook([ev("Stop", 1005, ["last_message": "Done"])])

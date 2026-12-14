@@ -56,6 +56,8 @@ struct Session: Identifiable, Equatable {
     var turnStart: Date?
     /// While working: Claude's own "⏱ 2/5" count from this turn, if it gave one.
     var steps: Steps?
+    /// It's in a Terminal.app tab (so the tab can be brought forward or closed).
+    var inTerminal = false
 }
 
 enum Fmt {

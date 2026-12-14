@@ -77,6 +77,39 @@ struct ProcessTests {
         #expect(none.tty == "/dev/ttys003")
     }
 
+    /// "Quit this chat" signals a pid from the last scan, so it first checks that pid is still a claude on
+    /// that terminal: the claude may have exited since, or its pid gone to another process.
+    @Test func onlyTheClaudeStillOnThatTerminalGetsQuit() {
+        let claude = Info(pid: 300, ppid: 200, tdev: 3, name: "2.1.332")
+        var procs: [pid_t: Info] = [300: claude, 0: claude, -1: claude]
+        func check(_ pid: pid_t, _ tty: String = "/dev/ttys3") -> Bool {
+            ClaudeProcess.isClaude(pid, on: tty, info: { procs[$0] },
+                                   path: { procs[$0]?.name == "zsh" ? "/bin/zsh" : "/x/claude/versions/2.1.332" },
+                                   ttyName: { $0 == -1 ? nil : "/dev/ttys\($0)" })
+        }
+        #expect(check(300))
+        #expect(!check(300, "/dev/ttys4"))
+        #expect(!check(0) && !check(-1))   // kill() reads these as "every process in the group" and "every process"
+        procs[300] = Info(pid: 300, ppid: 200, tdev: 3, name: "2.1.332", zombie: true)
+        #expect(!check(300))
+        procs[300] = Info(pid: 300, ppid: 1, tdev: 3, name: "zsh")
+        #expect(!check(300))
+        procs[300] = nil
+        #expect(!check(300))
+    }
+
+    @Test func seesAProcessThatHasExited() throws {
+        var pid: pid_t = 0
+        let argv: [UnsafeMutablePointer<CChar>?] = [strdup("/usr/bin/true"), nil]
+        defer { argv.forEach { free($0) } }
+        try #require(posix_spawn(&pid, "/usr/bin/true", nil, nil, argv, nil) == 0)
+        var si = siginfo_t()
+        try #require(waitid(P_PID, id_t(pid), &si, WEXITED | WNOWAIT) == 0)   // exited, not yet collected
+        #expect(ClaudeProcess.info(pid)?.zombie == true)
+        waitpid(pid, nil, 0)
+        #expect(ClaudeProcess.info(getpid())?.zombie == false)
+    }
+
     @Test func readsRealProcesses() {
         let me = ClaudeProcess.info(getpid())
         #expect(me?.pid == getpid())
