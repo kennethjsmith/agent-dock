@@ -18,6 +18,9 @@
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <!-- It has `ClaudeDock --feed`, for Claude Dock on another Mac (Remote.swift) -->
+    <key>ClaudeDockFeed</key>
+    <integer>1</integer>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a Claude session is up to, most urgent first.
-enum Status: String {
+enum Status: String, Codable {
     case approval, question, plan, error, done, working, idle
 
     /// Claude is blocked on you. These stay flagged until answered, even after you've looked.
@@ -58,6 +58,8 @@ struct Session: Identifiable, Equatable {
     var steps: Steps?
     /// It's in a Terminal.app tab (so the tab can be brought forward or closed).
     var inTerminal = false
+    /// On another Mac (this is its SSH host name): a chat in tmux there, shown through Remote.swift.
+    var remote: String?
 }
 
 enum Fmt {

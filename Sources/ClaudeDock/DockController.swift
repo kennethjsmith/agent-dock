@@ -465,6 +465,7 @@ final class DockController {
             menu.addItem(ActionItem(label) { [weak self] in self?.store.undoDismiss() })
         }
         if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
+        addRemoteItems(to: menu)
         let skins = NSMenu()
         for s in Skin.all {
             skins.addItem(ActionItem(s.name, checked: prefs.skinID == s.id) { [weak self] in self?.prefs.skinID = s.id })
@@ -486,12 +487,41 @@ final class DockController {
         menu.popUp(positioning: nil, at: view.convert(p, from: nil), in: view)
     }
 
+    /// How each other Mac in the remoteHosts setting is doing, with its sign-in link when SSH wants one.
+    private func addRemoteItems(to menu: NSMenu) {
+        guard !store.feeds.isEmpty else { return }
+        for f in store.feeds {
+            switch f.state {
+            case .connecting:
+                menu.addItem(disabled("\(f.host): connecting…"))
+            case .connected(let n):
+                menu.addItem(disabled("\(f.host): connected, \(n) chat\(n == 1 ? "" : "s") from this Mac"))
+            case .signIn(let url):
+                let item = ActionItem("\(f.host): sign in to connect…") { NSWorkspace.shared.open(url) }
+                item.toolTip = url.absoluteString
+                menu.addItem(item)
+            case .failed(let why):
+                let item = disabled("\(f.host): not connected, trying again")
+                item.toolTip = why
+                menu.addItem(item)
+            }
+        }
+        menu.addItem(.separator())
+    }
+
+    private func disabled(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        return item
+    }
+
     /// Ending a chat: quit Claude and leave the tab at the shell, or close the tab as well.
     private func addQuitItems(for s: Session, to menu: NSMenu) {
         let quit = ActionItem("Quit this chat") { [weak self] in self?.store.quit(s, closeTab: false) }
-        quit.toolTip = "Ends Claude in this tab, which stays open at the shell. claude --resume picks the chat up again."
+        quit.toolTip = s.remote.map { "Ends Claude on \($0); its tmux window stays open at the shell. claude --resume picks the chat up again." }
+            ?? "Ends Claude in this tab, which stays open at the shell. claude --resume picks the chat up again."
         menu.addItem(quit)
-        if s.inTerminal {
+        if s.inTerminal && s.remote == nil {
             let close = ActionItem("Close this tab") { [weak self] in self?.store.quit(s, closeTab: true) }
             close.toolTip = "Quits Claude, then closes its Terminal tab. claude --resume picks the chat up again."
             menu.addItem(close)

@@ -8,15 +8,15 @@ enum Paths {
 }
 
 /// Something Claude is waiting on you for.
-struct PendingAsk: Equatable {
+struct PendingAsk: Codable, Equatable {
     var status: Status   // .approval, .question or .plan
     var tool: String?
     var detail: String
     var ts: Double
 }
 
-/// What the hook events say about one Claude session.
-struct HookSession {
+/// What the hook events say about one Claude session. (Codable: another Mac's feed sends these.)
+struct HookSession: Codable, Equatable {
     let id: String
     var tty: String?
     var cwd: String?

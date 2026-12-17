@@ -55,6 +55,13 @@ struct Skin: Identifiable {
     var status: StatusColors
     var glow = false
     var wave = false                 // names of rows that need you ripple letter by letter
+    /// Chats on another Mac (over SSH, in tmux there): their rows and peek tabs are tinted this color, with a
+    /// stripe and the host's name. The `remoteTint` setting (a hex color) overrides it in every skin.
+    var remote = Color(hex: "2BB3C0")
+    var remoteFill = 0.16
+
+    static let remoteOverride = UserDefaults.standard.string(forKey: "remoteTint").map { Color(hex: $0) }
+    var remoteColor: Color { Self.remoteOverride ?? remote }
 
     static let all: [Skin] = [glass, midnight, daylight, neon]
 
@@ -83,7 +90,8 @@ struct Skin: Identifiable {
         viewedBG: Color(hex: "1F2839"), hoverBG: Color(hex: "182030"),
         status: StatusColors(approval: Color(hex: "FF7A59"), question: Color(hex: "FFC857"),
                              plan: Color(hex: "A78BFA"), error: Color(hex: "F87171"),
-                             done: Color(hex: "4ADE80"), working: Color(hex: "60A5FA"), idle: Color(hex: "5B6478")))
+                             done: Color(hex: "4ADE80"), working: Color(hex: "60A5FA"), idle: Color(hex: "5B6478")),
+        remote: Color(hex: "2DB5A3"), remoteFill: 0.15)
 
     static let daylight = Skin(
         id: "daylight", name: "Daylight",
@@ -95,7 +103,8 @@ struct Skin: Identifiable {
         viewedBG: Color(hex: "E6E6E0"), hoverBG: Color(hex: "EEEEEA"),
         status: StatusColors(approval: Color(hex: "E5372B"), question: Color(hex: "D97A00"),
                              plan: Color(hex: "9B4DCA"), error: Color(hex: "E5372B"),
-                             done: Color(hex: "1F9D45"), working: Color(hex: "0A6CFF"), idle: Color(hex: "AEAEB2")))
+                             done: Color(hex: "1F9D45"), working: Color(hex: "0A6CFF"), idle: Color(hex: "AEAEB2")),
+        remote: Color(hex: "0E8A94"), remoteFill: 0.11)
 
     static let neon = Skin(
         id: "neon", name: "Neon",
@@ -108,7 +117,7 @@ struct Skin: Identifiable {
         status: StatusColors(approval: Color(hex: "FF2E88"), question: Color(hex: "FFE45E"),
                              plan: Color(hex: "B967FF"), error: Color(hex: "FF2E88"),
                              done: Color(hex: "39FF88"), working: Color(hex: "00F0FF"), idle: Color(hex: "5E4A7A")),
-        glow: true, wave: true)
+        glow: true, wave: true, remote: Color(hex: "FF9F1C"), remoteFill: 0.15)
 }
 
 /// All sizes in points, derived from the skin and the Large setting. The controller uses the

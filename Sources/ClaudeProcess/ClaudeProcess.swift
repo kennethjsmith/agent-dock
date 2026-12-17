@@ -80,30 +80,62 @@ public enum ClaudeProcess {
 
     /// A process's command line, from the kernel (KERN_PROCARGS2). nil if it can't be read.
     public static func arguments(_ pid: pid_t) -> [String]? {
+        procArgs(pid).flatMap(parseProcArgs)
+    }
+
+    /// A process's environment (KERN_PROCARGS2; only this user's own processes). nil if it can't be read.
+    public static func environment(_ pid: pid_t) -> [String: String]? {
+        procArgs(pid).flatMap(parseProcEnv)
+    }
+
+    private static func procArgs(_ pid: pid_t) -> [UInt8]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
         var buf = [UInt8](repeating: 0, count: size)
         guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
-        return parseProcArgs(Array(buf.prefix(size)))
+        return Array(buf.prefix(size))
     }
 
-    /// KERN_PROCARGS2 is argc, the executable path, NUL padding, then argc NUL-terminated arguments.
+    /// KERN_PROCARGS2 is argc, the executable path, NUL padding, then argc NUL-terminated arguments,
+    /// then the environment as NUL-terminated KEY=value strings, ending at an empty one.
     static func parseProcArgs(_ buf: [UInt8]) -> [String]? {
+        splitProcArgs(buf)?.args
+    }
+
+    static func parseProcEnv(_ buf: [UInt8]) -> [String: String]? {
+        guard let env = splitProcArgs(buf)?.env else { return nil }
+        var out: [String: String] = [:]
+        for kv in env {
+            guard let eq = kv.firstIndex(of: "="), eq != kv.startIndex else { continue }
+            let key = String(kv[..<eq])
+            if out[key] == nil { out[key] = String(kv[kv.index(after: eq)...]) }   // the first one wins, as in getenv
+        }
+        return out
+    }
+
+    private static func splitProcArgs(_ buf: [UInt8]) -> (args: [String], env: [String])? {
         let head = MemoryLayout<Int32>.size
         guard buf.count > head else { return nil }
         let argc = Int(buf.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
         var i = head
         while i < buf.count && buf[i] != 0 { i += 1 }   // the executable path
         while i < buf.count && buf[i] == 0 { i += 1 }   // padding
-        var args: [String] = []
-        while args.count < argc && i < buf.count {
+        func next() -> String {
             let start = i
             while i < buf.count && buf[i] != 0 { i += 1 }
-            args.append(String(decoding: buf[start..<i], as: UTF8.self))
-            i += 1
+            defer { i += 1 }
+            return String(decoding: buf[start..<i], as: UTF8.self)
         }
-        return args
+        var args: [String] = []
+        while args.count < argc && i < buf.count { args.append(next()) }
+        var env: [String] = []
+        while i < buf.count {
+            let s = next()
+            if s.isEmpty { break }
+            env.append(s)
+        }
+        return (args, env)
     }
 
     /// A run that prints a result and exits (`claude -p`, or a program driving claude, as the Agent SDK

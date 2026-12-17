@@ -109,9 +109,32 @@ python3 scripts/install-hooks.py --remove  # take them out
 Building locally means there's no download quarantine and no Gatekeeper prompt. The app is signed ad hoc
 with a designated requirement of just its bundle id, so the Terminal permission survives rebuilds.
 
+## Chats on another Mac
+
+If you run Claude on another Mac inside tmux, from a Terminal tab here (`ssh -t othermac tmux …`), Claude
+Dock can show those chats too, under the tab they're in. They're tinted, with a stripe and the host's
+name, so you can tell them from this Mac's. Clicking one brings its tab forward and switches tmux to its
+pane; Quit this chat ends it there.
+
+1. Install Claude Dock, with its hooks, on the other Mac too.
+2. Here, name the SSH host (as you'd type it after `ssh`, and able to log in without a password):
+
+   ```sh
+   defaults write com.ken.claude-dock remoteHosts -array othermac
+   ```
+
+   then quit and reopen Claude Dock. Its menu shows whether each host is connected.
+
+Claude Dock keeps one SSH connection open to each host, running `ClaudeDock --feed` there. The feed
+reports the tmux chats whose session is open from this Mac (or was last opened from it), once a second
+while something changes. A chat goes under the tab whose `ssh` connection has its session open, matched
+by the connection's source port, which tmux keeps in `SSH_CONNECTION`. `ClaudeDock --check-remote` tests
+the connections without opening anything. `defaults write com.ken.claude-dock remoteTint -string 2BB3C0`
+picks another tint.
+
 ## Privacy
 
-Nothing leaves your Mac. Each hook event appends one line to
+Nothing leaves your Mac, except to the other Macs you name in `remoteHosts`, over SSH. Each hook event appends one line to
 `~/Library/Application Support/Claude Dock/events/<session>.jsonl`: the event type, the tool and a short
 summary of its input (a Bash command, a file name, a search pattern), the start of your prompt, and the
 start of Claude's last message. The app deletes files older than three days. For the progress estimate
@@ -154,6 +177,7 @@ took ~750 ms. Five bulk `get` events take ~40 ms on a background queue.
 - It reads Claude Code's tab-title glyphs and transcript markers, which aren't a public interface, so a
   Claude Code update can break part of the detection.
 - Approval detection has been checked with simulated hook events more than with real prompts.
+- Chats on another Mac: tmux only, and a session opened from two tabs here goes under one of them.
 
 ## Development
 

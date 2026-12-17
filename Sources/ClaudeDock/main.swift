@@ -33,6 +33,13 @@ if arguments.contains("--swipe-test") {
     }
     exit(0)
 }
+if arguments.contains("--feed") {   // run over SSH by Claude Dock on another Mac (Remote.swift)
+    Feed.run(once: arguments.contains("--once"))
+}
+if arguments.contains("--check-remote") {   // can each remoteHosts Mac be reached? No window.
+    let ok = MainActor.assumeIsolated { DevModes.checkRemote(Remote.hosts()) }
+    exit(ok ? 0 : 1)
+}
 if arguments.contains("--unregister-login-item") {   // used by Uninstall.command
     try? SMAppService.mainApp.unregister()
     exit(0)
@@ -55,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         EventLog.cleanup()
-        let store = SessionStore(history: TurnHistory(file: Paths.turnHistory))
+        let store = SessionStore(history: TurnHistory(file: Paths.turnHistory), remotes: Remote.hosts())
         let controller = DockController(store: store, prefs: Prefs.shared)
         let prefs = Prefs.shared
         store.onCue = { cue in

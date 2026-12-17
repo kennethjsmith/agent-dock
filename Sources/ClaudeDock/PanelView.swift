@@ -125,6 +125,24 @@ struct ProgressLine: View {
     }
 }
 
+/// The host's name on a chat from another Mac, in the skin's remote color.
+struct HostBadge: View {
+    let host: String
+    let color: Color
+    let m: Metrics
+
+    var body: some View {
+        Text(host.count > 14 ? String(host.prefix(13)) + "…" : host)
+            .font(.system(size: 9 * m.fs, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 5 * m.fs)
+            .padding(.vertical, 1 * m.fs)
+            .background(Capsule().fill(color.opacity(0.16)))
+            .overlay(Capsule().strokeBorder(color.opacity(0.55), lineWidth: 0.8))
+            .fixedSize()
+    }
+}
+
 struct Row: View {
     let s: Session
     let skin: Skin
@@ -140,13 +158,15 @@ struct Row: View {
         let p = pulse(t, s)
         let shape = RoundedRectangle(cornerRadius: 9 * fs, style: .continuous)
         let sway: CGFloat = s.needsYou ? CGFloat(sin(t * 1.6 + Double(s.number))) * 2.5 * fs : 0
+        let tint: Color? = s.remote == nil ? nil : skin.remoteColor
 
         HStack(spacing: 10 * fs) {
             StatusIcon(status: s.status, color: c, t: t, m: m)
             VStack(alignment: .leading, spacing: 3 * fs) {
                 HStack(spacing: 6 * fs) {
                     SkinText(text: s.name, style: skin.nameStyle, color: skin.text, m: m,
-                             maxWidth: m.width - 130 * fs, wave: s.needsYou && skin.wave ? t : nil)
+                             maxWidth: m.width - (tint == nil ? 130 : 190) * fs, wave: s.needsYou && skin.wave ? t : nil)
+                    if let tint, let host = s.remote { HostBadge(host: host, color: tint, m: m) }
                     Spacer(minLength: 4)
                     Text(s.sinceKnown ? Fmt.short(now.timeIntervalSince(s.since)) : "")
                         .font(.system(size: 11 * fs, weight: .medium).monospacedDigit())
@@ -175,6 +195,10 @@ struct Row: View {
         .padding(.horizontal, 10 * fs)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(shape.fill(s.needsYou ? c.opacity(0.08 + 0.10 * p) : s.isViewed ? skin.viewedBG : hovered ? skin.hoverBG : .clear))
+        .background(shape.fill(tint?.opacity(skin.remoteFill) ?? .clear))
+        .overlay(alignment: .leading) {
+            if let tint { Capsule().fill(tint).frame(width: 3 * fs).padding(.vertical, 9 * fs).padding(.leading, 3 * fs) }
+        }
         .overlay(shape.strokeBorder(c.opacity(s.needsYou ? 0.35 + 0.4 * p : 0), lineWidth: 1.2))
         .shadow(color: skin.glow && s.needsYou ? c.opacity(0.2 + 0.35 * p) : .clear, radius: 8)
         .offset(x: sway)
@@ -300,11 +324,15 @@ struct PeekTab: View {
         let fs = m.fs
         let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
                                            bottomTrailingRadius: 12 * fs, topTrailingRadius: 12 * fs, style: .continuous)
+        let tint: Color? = s.remote == nil ? nil : skin.remoteColor
         HStack(spacing: 10 * fs) {
             StatusIcon(status: s.status, color: c, t: t, m: m)
             VStack(alignment: .leading, spacing: 3 * fs) {
-                SkinText(text: s.name, style: skin.nameStyle, color: skin.text, m: m,
-                         maxWidth: m.peekW - m.peekSway - 60 * fs, wave: skin.wave ? t : nil)
+                HStack(spacing: 6 * fs) {
+                    SkinText(text: s.name, style: skin.nameStyle, color: skin.text, m: m,
+                             maxWidth: m.peekW - m.peekSway - (tint == nil ? 60 : 120) * fs, wave: skin.wave ? t : nil)
+                    if let tint, let host = s.remote { HostBadge(host: host, color: tint, m: m) }
+                }
                 HStack(spacing: 5 * fs) {
                     Text(s.status.label.uppercased()).font(.system(size: 9 * fs, weight: .bold)).foregroundStyle(c).fixedSize()
                     Text(subText(s)).font(systemFont(skin.subStyle, fs)).foregroundStyle(skin.subText)
@@ -320,6 +348,7 @@ struct PeekTab: View {
             ZStack {
                 if skin.material && !RenderEnv.snapshot { VisualEffect() }
                 LinearGradient(colors: [skin.frameTop, skin.frameBottom], startPoint: .top, endPoint: .bottom)
+                if let tint { tint.opacity(skin.remoteFill + 0.05) }
                 c.opacity(0.10 + 0.10 * p)
             }
             .clipShape(shape)

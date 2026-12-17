@@ -1,7 +1,7 @@
 import AppKit
 import CoreServices
 
-struct TermTab {
+struct TermTab: Equatable {
     let windowID: Int32
     let tabIndex: Int32
     let frontmost: Bool

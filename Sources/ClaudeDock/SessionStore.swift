@@ -49,12 +49,19 @@ final class SessionStore: ObservableObject {
         var scan: TerminalBridge.ScanResult
         var steps: [String: Steps] = [:]
         var turns: [Turn] = []
+        /// Chats on other Macs (by their keys, see RemoteMerge) ...
+        var remote: [String: RemoteRef] = [:]
+        /// ... and those first seen in a connection's first report: already there, so no sound or flag for them.
+        var initial: Set<String> = []
     }
 
     private let history: TurnHistory
     private let terminal = TerminalBridge()
     private let log = EventLog()
     private let scanner = ClaudeScanner()
+    /// One connection per other Mac in the remoteHosts setting (Remote.swift).
+    let feeds: [RemoteFeed]
+    private var remoteRefs: [String: RemoteRef] = [:]
     private let io = DispatchQueue(label: "claude-dock.io", qos: .utility)
     private var tracks: [String: Track] = [:]
     /// Terminal device → the claude running on it, as of the last scan.
@@ -66,12 +73,15 @@ final class SessionStore: ObservableObject {
     private var lastDismissed: [(tty: String, ts: Double)] = []
 
     /// history: where past turn lengths are kept. The default keeps them in memory only.
-    init(history: TurnHistory = TurnHistory(file: nil)) {
+    /// remotes: SSH hosts whose tmux chats opened from this Mac are shown too.
+    init(history: TurnHistory = TurnHistory(file: nil), remotes: [String] = []) {
         self.history = history
         turnLengths = history.sorted
+        feeds = remotes.map { RemoteFeed(host: $0) }
     }
 
     func start() {
+        feeds.forEach { $0.start() }
         tick()
         let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -88,6 +98,12 @@ final class SessionStore: ObservableObject {
         if let i = sessions.firstIndex(where: { $0.id == s.id }), !sessions[i].status.isAsk {
             sessions[i].needsYou = false
         }
+        if let r = remoteRefs[s.tty] {
+            // The tab here that has its tmux session open, and that pane in tmux.
+            if let local = r.localTTY { terminal.focus(tty: local) }
+            feeds.first { $0.host == r.host }?.send("focus \(r.pane)")
+            return
+        }
         terminal.focus(tty: s.tty)
     }
 
@@ -95,6 +111,10 @@ final class SessionStore: ObservableObject {
     /// exiting (`claude --resume` picks the chat up again). closeTab: then close its Terminal tab, once Claude
     /// has gone (or after 5 seconds; Terminal asks first if something is still running in it).
     func quit(_ s: Session, closeTab: Bool) {
+        if let r = remoteRefs[s.tty] {   // the other Mac's feed checks it's still that claude, then ends it
+            feeds.first { $0.host == r.host }?.send("quit \(r.tty) \(r.pid)")
+            return
+        }
         guard let pid = pids[s.tty] else { return }
         let tty = s.tty, terminal = self.terminal
         DispatchQueue.global(qos: .userInitiated).async {
@@ -167,9 +187,10 @@ final class SessionStore: ObservableObject {
         busy = true
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == TerminalBridge.bundleID
         let running = !NSRunningApplication.runningApplications(withBundleIdentifier: TerminalBridge.bundleID).isEmpty
-        let log = self.log, terminal = self.terminal, scanner = self.scanner
+        let log = self.log, terminal = self.terminal, scanner = self.scanner, feeds = self.feeds
         io.async {
-            let ttys = scanner.scan()
+            let procs = ClaudeProcess.all()
+            let ttys = scanner.scan(procs)
             log.poll()
             let hooks = log.latestByTTY()
             var interrupts: [String: Double] = [:]
@@ -180,8 +201,16 @@ final class SessionStore: ObservableObject {
                 interrupts[tty] = tail.interrupt
                 steps[tty] = tail.steps
             }
-            let scan = running && !ttys.isEmpty ? terminal.scan() : TerminalBridge.ScanResult(tabs: [], error: nil)
-            let snap = Snap(ttys: ttys, hooks: hooks, interrupts: interrupts, scan: scan, steps: steps, turns: log.takeTurns())
+            let remote = feeds.compactMap { $0.take() }
+            let anyRemote = remote.contains { !$0.snapshot.panes.isEmpty }
+            let scan = running && (!ttys.isEmpty || anyRemote) ? terminal.scan() : TerminalBridge.ScanResult(tabs: [], error: nil)
+            let r = RemoteMerge.build(remote, tabs: scan.tabs, sshPorts: anyRemote ? Remote.sshPorts(procs) : [:])
+            var snap = Snap(ttys: ttys.merging(r.ttys) { a, _ in a }, hooks: hooks.merging(r.hooks) { a, _ in a },
+                            interrupts: interrupts.merging(r.interrupts) { a, _ in a },
+                            scan: TerminalBridge.ScanResult(tabs: scan.tabs + r.tabs, error: scan.error),
+                            steps: steps.merging(r.steps) { a, _ in a }, turns: log.takeTurns() + r.turns)
+            snap.remote = r.refs
+            snap.initial = r.initial
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.merge(snap, terminalFront: front)
@@ -198,6 +227,7 @@ final class SessionStore: ObservableObject {
     func merge(_ s: Snap, terminalFront: Bool, now: Date = Date()) {
         automationBlocked = s.scan.error == TerminalBridge.notAuthorized
         pids = s.ttys
+        remoteRefs = s.remote
         if history.add(s.turns) { turnLengths = history.sorted }
         let tabByTTY = Dictionary(s.scan.tabs.map { ($0.tty, $0) }, uniquingKeysWith: { a, _ in a })
         let order = s.ttys.keys.sorted { a, b in
@@ -212,7 +242,9 @@ final class SessionStore: ObservableObject {
         for tty in order {
             let tab = tabByTTY[tty]
             let hook = s.hooks[tty]
-            var tr = tracks[tty] ?? Track(sinceKnown: !firstPass)   // a claude that starts later: clock from now
+            // Already there when we first looked (at launch, or in another Mac's first report): no sound or flag.
+            let first = firstPass || (s.initial.contains(tty) && tracks[tty] == nil)
+            var tr = tracks[tty] ?? Track(sinceKnown: !first)   // a claude that starts later: clock from now
             let titleWorking: Bool? = tab.flatMap { TitleGlyph.working($0.title) }
 
             if let w = titleWorking {
@@ -283,10 +315,10 @@ final class SessionStore: ObservableObject {
                 tr.status = st
                 tr.statusTS = ts ?? 0
                 tr.since = min(now, ts.map { Date(timeIntervalSince1970: $0) } ?? now)
-                tr.sinceKnown = ts != nil || !firstPass
-                tr.seen = firstPass || !st.wantsAttention
+                tr.sinceKnown = ts != nil || !first
+                tr.seen = first || !st.wantsAttention
                 tr.quiet = false
-                if !firstPass && st.wantsAttention {
+                if !first && st.wantsAttention {
                     // A finish can be reported twice a moment apart (the tab title, then the Stop hook): one sound.
                     let echo = !st.isAsk && before.wantsAttention && !before.isAsk
                         && tr.cuedAt.map { now.timeIntervalSince($0) < 5 } == true
@@ -315,7 +347,7 @@ final class SessionStore: ObservableObject {
             out.append(Session(tty: tty, number: out.count + 1, name: name, status: st, detail: shown,
                                since: tr.since, needsYou: needs, isViewed: viewed, hooked: hook != nil,
                                sinceKnown: tr.sinceKnown, quiet: tr.quiet && st.isAsk, turnStart: turnStart, steps: steps,
-                               inTerminal: tab != nil))
+                               inTerminal: tab != nil, remote: s.remote[tty]?.host))
             tracks[tty] = tr
         }
         tracks = tracks.filter { s.ttys[$0.key] != nil }

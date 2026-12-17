@@ -2,7 +2,7 @@ import Foundation
 
 /// Claude's own progress report: a "⏱ 2/5" line in its reply (steps done / steps planned). It only
 /// writes those when "Ask Claude to report its steps" has put ClaudeNote.text in its session.
-struct Steps: Equatable {
+struct Steps: Codable, Equatable {
     var done: Int
     var total: Int
     /// Unix time of the message the marker was in.

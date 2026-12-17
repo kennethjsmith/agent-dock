@@ -18,20 +18,22 @@ enum DevModes {
                     detail: "Bash: swift build -c release", since: ago(42), needsYou: false, isViewed: false, hooked: true,
                     turnStart: ago(140)),
             Session(tty: "/dev/ttys003", number: 2, name: "api-server", status: .approval,
-                    detail: "Bash: rm -rf out/cache", since: ago(185), needsYou: true, isViewed: false, hooked: true),
+                    detail: "Bash: rm -rf out/cache", since: ago(185), needsYou: true, isViewed: false, hooked: true,
+                    remote: "devbox"),
             Session(tty: "/dev/ttys004", number: 3, name: "Write release notes for v2.3", status: .done,
                     detail: "The release notes are in CHANGELOG.md, ready for review.", since: ago(727), needsYou: true, isViewed: false, hooked: true),
             Session(tty: "/dev/ttys010", number: 4, name: "docs-site", status: .question,
                     detail: "Which page should the new guide link from?", since: ago(64), needsYou: true, isViewed: false, hooked: true),
             Session(tty: "/dev/ttys014", number: 5, name: "dotfiles", status: .done,
-                    detail: "Symlinks updated; nothing else changed.", since: ago(3795), needsYou: false, isViewed: false, hooked: true),
+                    detail: "Symlinks updated; nothing else changed.", since: ago(3795), needsYou: false, isViewed: false, hooked: true,
+                    remote: "devbox"),
             Session(tty: "/dev/ttys008", number: 6, name: "data-pipeline", status: .error,
                     detail: "rate limit: Too many requests", since: ago(20), needsYou: true, isViewed: false, hooked: true),
             Session(tty: "/dev/ttys005", number: 7, name: "Migrate config loading to TOML", status: .plan,
                     detail: "Plan ready for your review", since: ago(300), needsYou: true, isViewed: false, hooked: true),
             Session(tty: "/dev/ttys006", number: 8, name: "Refactor the billing module", status: .working,
                     detail: "Edit: Invoice.swift", since: ago(8), needsYou: false, isViewed: true, hooked: true,
-                    turnStart: ago(380), steps: Steps(done: 3, total: 7, at: now.timeIntervalSince1970 - 60)),
+                    turnStart: ago(380), steps: Steps(done: 3, total: 7, at: now.timeIntervalSince1970 - 60), remote: "devbox"),
         ]
         let peekItems = sessions.filter { $0.needsYou && !$0.isViewed }
             .sorted { ($0.status.priority, $0.since) < ($1.status.priority, $1.since) }
@@ -89,8 +91,46 @@ enum DevModes {
         return CIContext().createCGImage(top.composited(over: under), from: box)
     }
 
+    /// `ClaudeDock --check-remote`: connect to each host's feed once and say what came back.
+    static func checkRemote(_ hosts: [String]) -> Bool {
+        if hosts.isEmpty { print("Claude Dock: no remoteHosts setting, so it shows this Mac's chats only"); return true }
+        var ok = true
+        for host in hosts {
+            let feed = RemoteFeed(host: host, retry: false)
+            feed.start()
+            let end = Date().addingTimeInterval(90)
+            var said = false
+            while Date() < end {
+                Thread.sleep(forTimeInterval: 0.25)
+                switch feed.state {
+                case .connected(let n):
+                    print("Claude Dock: \(host) answers (\(n) Claude chat\(n == 1 ? "" : "s") open from this Mac in tmux there)")
+                    feed.stop()
+                    said = true
+                case .failed(let why):
+                    print("Claude Dock: can't reach \(host)'s feed: \(why)")
+                    ok = false
+                    said = true
+                case .signIn(let url):
+                    if !said { print("Claude Dock: \(host) asks to sign in first: \(url.absoluteString)") }
+                    said = true
+                    continue
+                case .connecting:
+                    continue
+                }
+                break
+            }
+            if case .connected = feed.state {} else if case .failed = feed.state {} else {
+                print("Claude Dock: no answer from \(host)")
+                ok = false
+            }
+            feed.stop()
+        }
+        return ok
+    }
+
     static func dump(seconds: Double) {
-        let store = SessionStore()
+        let store = SessionStore(remotes: Remote.hosts())
         store.start()
         let end = Date().addingTimeInterval(seconds)
         var n = 0
