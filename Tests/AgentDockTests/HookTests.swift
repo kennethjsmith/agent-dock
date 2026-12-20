@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import claude_dock_hook
+@testable import agent_dock_hook
 
 /// The hook: turning Claude Code's event JSON into one short line.
 struct HookTests {
@@ -23,7 +23,7 @@ struct HookTests {
 
     @Test func eventFilesAreForThisUserOnly() throws {
         let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("claude-dock-test-\(UUID().uuidString)/events")
+        let dir = fm.temporaryDirectory.appendingPathComponent("agent-dock-test-\(UUID().uuidString)/events")
         defer { try? fm.removeItem(at: dir.deletingLastPathComponent()) }
         func mode(_ url: URL) throws -> Int { (try fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? -1 }
         let file = dir.appendingPathComponent("abc.jsonl")

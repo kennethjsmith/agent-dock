@@ -474,7 +474,7 @@ final class DockController {
         skinItem.submenu = skins
         menu.addItem(skinItem)
         menu.addItem(ActionItem("Large size", checked: prefs.large) { [weak self] in self?.prefs.large.toggle() })
-        menu.addItem(ActionItem("Peek out when Claude needs you", checked: prefs.peek) { [weak self] in self?.prefs.peek.toggle() })
+        menu.addItem(ActionItem("Peek out when an agent needs you", checked: prefs.peek) { [weak self] in self?.prefs.peek.toggle() })
         addProgressItems(to: menu)
         menu.addItem(.separator())
         addSoundItems(to: menu)
@@ -482,7 +482,7 @@ final class DockController {
         if Bundle.main.bundleIdentifier != nil {
             menu.addItem(ActionItem("Open at login", checked: LoginItem.isEnabled) { LoginItem.set(!LoginItem.isEnabled) })
         }
-        menu.addItem(ActionItem("Quit Claude Dock") { NSApp.terminate(nil) })
+        menu.addItem(ActionItem("Quit Agent Dock") { NSApp.terminate(nil) })
         let p = win.convertPoint(fromScreen: NSEvent.mouseLocation)
         menu.popUp(positioning: nil, at: view.convert(p, from: nil), in: view)
     }
@@ -519,18 +519,18 @@ final class DockController {
     private func addQuitItems(for s: Session, to menu: NSMenu) {
         let quit = ActionItem("Quit this chat") { [weak self] in self?.store.quit(s, closeTab: false) }
         quit.toolTip = s.remote.map { "Ends Claude on \($0); its tmux window stays open at the shell. claude --resume picks the chat up again." }
-            ?? "Ends Claude in this tab, which stays open at the shell. claude --resume picks the chat up again."
+            ?? "Ends the session and leaves the tab open at the shell."
         menu.addItem(quit)
         if s.inTerminal && s.remote == nil {
             let close = ActionItem("Close this tab") { [weak self] in self?.store.quit(s, closeTab: true) }
-            close.toolTip = "Quits Claude, then closes its Terminal tab. claude --resume picks the chat up again."
+            close.toolTip = "Ends the session and closes its Terminal tab."
             menu.addItem(close)
         }
     }
 
     /// The progress bar on working rows, and whether to ask Claude for its own step counts.
     private func addProgressItems(to menu: NSMenu) {
-        let show = ActionItem("Show progress while Claude works", checked: prefs.progress) { [weak self] in self?.prefs.progress.toggle() }
+        let show = ActionItem("Show progress while an agent works", checked: prefs.progress) { [weak self] in self?.prefs.progress.toggle() }
         show.toolTip = "A bar and a rough time left on each working session, from how long your past turns took "
             + "(or from Claude's own step count, below)."
         menu.addItem(show)
@@ -551,8 +551,8 @@ final class DockController {
     /// Sounds: which one for a finish and which for an ask, how loud, and whether the tab you're on makes any.
     private func addSoundItems(to menu: NSMenu) {
         menu.addItem(.sectionHeader(title: "Sounds"))
-        menu.addItem(soundMenu("When Claude finishes", \.finishSound))
-        menu.addItem(soundMenu("When Claude needs you", \.askSound))
+        menu.addItem(soundMenu("When an agent finishes", \.finishSound))
+        menu.addItem(soundMenu("When an agent needs you", \.askSound))
 
         let volume = NSMenuItem()
         let sample = prefs.finishSound.isEmpty ? prefs.askSound : prefs.finishSound
@@ -561,7 +561,7 @@ final class DockController {
             self.prefs.soundVolume = v
             Sounds.play(sample, volume: v)
         }
-        volume.toolTip = "Volume of Claude Dock's sounds, as a share of your Mac's volume."
+        volume.toolTip = "Volume of Agent Dock's sounds, as a share of your Mac's volume."
         menu.addItem(volume)
 
         let addOwn = ActionItem("Add your own sounds…") { Sounds.revealUserFolder() }

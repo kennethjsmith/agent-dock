@@ -6,6 +6,7 @@ import ServiceManagement
 let arguments = CommandLine.arguments
 
 if let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count {
+    NSApplication.shared.setActivationPolicy(.prohibited)
     MainActor.assumeIsolated { DevModes.snapshot(dir: arguments[i + 1], large: arguments.contains("--large"),
                                                  wallpaper: arguments.firstIndex(of: "--wallpaper").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }) }
     exit(0)
@@ -33,7 +34,7 @@ if arguments.contains("--swipe-test") {
     }
     exit(0)
 }
-if arguments.contains("--feed") {   // run over SSH by Claude Dock on another Mac (Remote.swift)
+if arguments.contains("--feed") {   // run over SSH by Agent Dock on another Mac (Remote.swift)
     Feed.run(once: arguments.contains("--once"))
 }
 if arguments.contains("--check-remote") {   // can each remoteHosts Mac be reached? No window.

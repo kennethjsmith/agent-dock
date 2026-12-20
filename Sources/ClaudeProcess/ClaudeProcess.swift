@@ -12,6 +12,7 @@ public enum ClaudeProcess {
         /// The kernel's short name for it (p_comm, at most 16 characters).
         public var name: String
         /// It has exited and is waiting for its parent to collect it.
+        public var foregroundGroup: pid_t = 0
         public var zombie = false
 
         public init(pid: pid_t, ppid: pid_t, tdev: dev_t, name: String, zombie: Bool = false) {
@@ -23,6 +24,7 @@ public enum ClaudeProcess {
         }
 
         init(_ kp: kinfo_proc) {
+            foregroundGroup = kp.kp_eproc.e_tpgid
             pid = kp.kp_proc.p_pid
             ppid = kp.kp_eproc.e_ppid
             tdev = kp.kp_eproc.e_tdev
@@ -36,6 +38,13 @@ public enum ClaudeProcess {
     /// An npm install is called "claude". The native installer runs Claude from
     /// ~/.local/share/claude/versions/<version>, so its kernel name is the version ("2.1.332"):
     /// for anything not called "claude", check the executable's path.
+    public static func isCodexChat(_ args: [String]) -> Bool {
+        guard let first = args.dropFirst().first else { return true }
+        return !["exec", "e", "review", "app-server", "app", "mcp", "mcp-server", "login", "logout",
+                 "sandbox", "debug", "remote-control", "completion", "update", "doctor", "plugin",
+                 "features", "cloud", "apply", "help", "--help", "-h", "--version", "-V"].contains(first)
+    }
+
     public static func isClaude(name: String, path: () -> String?) -> Bool {
         if name == "claude" { return true }
         guard let p = path() else { return false }
@@ -49,6 +58,7 @@ public enum ClaudeProcess {
                                 path: (pid_t) -> String? = ClaudeProcess.path,
                                 ttyName: (dev_t) -> String? = ClaudeProcess.ttyName) -> Bool {
         guard pid > 1, let p = info(pid), !p.zombie, ttyName(p.tdev) == tty else { return false }
+        if p.name == "codex" { return arguments(pid).map(isCodexChat) == true }
         return isClaude(name: p.name, path: { path(pid) })
     }
 
@@ -164,7 +174,7 @@ public enum ClaudeProcess {
         var claude: pid_t?
         for _ in 0..<12 {
             guard pid > 1, let p = info(pid) else { break }
-            if claude == nil && isClaude(name: p.name, path: { path(p.pid) }) { claude = p.pid }
+            if claude == nil && (p.name == "codex" || isClaude(name: p.name, path: { path(p.pid) })) { claude = p.pid }
             if tty == nil { tty = ttyName(p.tdev) }
             if tty != nil && claude != nil { break }
             pid = p.ppid
@@ -201,7 +211,9 @@ public final class ClaudeScanner: @unchecked Sendable {
             // alone would hide the session for as long as it runs.
             let key = Key(pid: p.pid, name: p.name)
             alive.insert(key)
-            let yes = known[key] ?? ClaudeProcess.isClaude(name: p.name, path: { path(p.pid) })
+            let yes = known[key] ?? (p.name == "codex"
+                ? ClaudeProcess.arguments(p.pid).map(ClaudeProcess.isCodexChat) == true
+                : ClaudeProcess.isClaude(name: p.name, path: { path(p.pid) }))
             known[key] = yes
             guard yes, let tty = ttyName(p.tdev) else { continue }
             // If a claude runs another claude on the same terminal, the older one is the interactive one.

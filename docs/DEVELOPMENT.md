@@ -1,4 +1,4 @@
-# Developing Claude Dock
+# Developing Agent Dock
 
 How detection works is in the [README](../README.md#how-it-knows).
 
@@ -8,15 +8,15 @@ How detection works is in the [README](../README.md#how-it-knows).
 swift build
 scripts/tests.sh                             # the tests (Swift Testing); extra arguments go to swift test
 scripts/tests.sh --filter SessionStore
-.build/debug/ClaudeDock --dump 5             # print what detection sees, once a second
-.build/debug/ClaudeDock --snapshot <dir>     # render every skin (panel + peek tabs) to PNGs
-.build/debug/ClaudeDock --snapshot <dir> --large
-.build/debug/ClaudeDock --snapshot <dir> --wallpaper <image>   # with that picture behind, for screenshots
-.build/debug/ClaudeDock --focus /dev/ttys003 # bring that tab forward
-.build/debug/ClaudeDock --quit /dev/ttys003  # end the claude on that terminal (add --close to close its tab)
-.build/debug/ClaudeDock --feed --once        # what this Mac's feed would tell another Mac (one JSON line)
-.build/debug/ClaudeDock --check-remote -remoteHosts myhost   # connect to that host's feed once
-.build/debug/ClaudeDock --swipe-test         # its own dock: fakes drags, swipes and × clicks on
+.build/debug/AgentDock --dump 5             # print what detection sees, once a second
+.build/debug/AgentDock --snapshot <dir>     # render every skin (panel + peek tabs) to PNGs
+.build/debug/AgentDock --snapshot <dir> --large
+.build/debug/AgentDock --snapshot <dir> --wallpaper <image>   # with that picture behind, for screenshots
+.build/debug/AgentDock --focus /dev/ttys003 # bring that tab forward
+.build/debug/AgentDock --quit /dev/ttys003  # end the claude on that terminal (add --close to close its tab)
+.build/debug/AgentDock --feed --once        # what this Mac's feed would tell another Mac (one JSON line)
+.build/debug/AgentDock --check-remote -remoteHosts myhost   # connect to that host's feed once
+.build/debug/AgentDock --swipe-test         # its own dock: fakes drags, swipes and × clicks on
                                              # whatever starts peeking, prints what's left each time
 ```
 
@@ -40,17 +40,17 @@ throwaway folder too, not just change into it, or the feed reads your real event
 ## Files
 
 - `Sources/ClaudeProcess/`: finding claude processes and their terminals (used by the app and the hook)
-- `Sources/ClaudeDockHook/`: the hook (`HookLine.swift`: stdin JSON → one summarized line)
-- `Sources/ClaudeDock/EventLog.swift`: reads event files; per-session state machine
-- `Sources/ClaudeDock/TranscriptCheck.swift`: spots rejections, Esc and step counts in the transcript
-- `Sources/ClaudeDock/Progress.swift`: step counts, turn history, the estimate, the note for Claude
-- `Sources/ClaudeDock/TerminalBridge.swift`: Apple Events to Terminal
-- `Sources/ClaudeDock/Remote.swift`: chats on another Mac: the feed (there), the SSH connection (here), matching to tabs
-- `Sources/ClaudeDock/SessionStore.swift`: merges it all; attention/seen logic; sound cues
-- `Sources/ClaudeDock/DockController.swift`: windows, edge reveal, peek strip, clicks, swipes, menu
-- `Sources/ClaudeDock/PeekMotion.swift`: peek tab animation timing, gesture thresholds and layout
-- `Sources/ClaudeDock/Sounds.swift`: the sound list and playback
-- `Sources/ClaudeDock/MenuViews.swift`: the menu's volume slider and sound rows
-- `Sources/ClaudeDock/PanelView.swift`, `Skins.swift`: the looks
-- `Tests/ClaudeDockTests/`: the tests
+- `Sources/AgentDockHook/`: the hook (`HookLine.swift`: stdin JSON → one summarized line)
+- `Sources/AgentDock/EventLog.swift`: reads event files; per-session state machine
+- `Sources/AgentDock/TranscriptCheck.swift`: spots rejections, Esc and step counts in the transcript
+- `Sources/AgentDock/Progress.swift`: step counts, turn history, the estimate, the note for Claude
+- `Sources/AgentDock/TerminalBridge.swift`: Apple Events to Terminal
+- `Sources/AgentDock/Remote.swift`: chats on another Mac: the feed (there), the SSH connection (here), matching to tabs
+- `Sources/AgentDock/SessionStore.swift`: merges it all; attention/seen logic; sound cues
+- `Sources/AgentDock/DockController.swift`: windows, edge reveal, peek strip, clicks, swipes, menu
+- `Sources/AgentDock/PeekMotion.swift`: peek tab animation timing, gesture thresholds and layout
+- `Sources/AgentDock/Sounds.swift`: the sound list and playback
+- `Sources/AgentDock/MenuViews.swift`: the menu's volume slider and sound rows
+- `Sources/AgentDock/PanelView.swift`, `Skins.swift`: the looks
+- `Tests/AgentDockTests/`: the tests
 - `scripts/build.sh`, `scripts/tests.sh`, `scripts/install-hooks.py`, `Install.command`, `Uninstall.command`

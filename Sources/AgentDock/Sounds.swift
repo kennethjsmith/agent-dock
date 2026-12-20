@@ -2,7 +2,7 @@ import AppKit
 import AVFoundation
 import CoreAudio
 
-/// The sounds Claude Dock can play: macOS's alert sounds, plus any sound files you put in
+/// The sounds Agent Dock can play: macOS's alert sounds, plus any sound files you put in
 /// ~/Library/Sounds (they show up in the menu by file name).
 enum Sounds {
     static let systemFolder = URL(fileURLWithPath: "/System/Library/Sounds", isDirectory: true)

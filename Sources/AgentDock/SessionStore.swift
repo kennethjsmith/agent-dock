@@ -43,6 +43,7 @@ final class SessionStore: ObservableObject {
     }
 
     struct Snap {
+        var codex: Set<String> = []
         var ttys: [String: pid_t]
         var hooks: [String: HookSession]
         var interrupts: [String: Double]
@@ -62,11 +63,12 @@ final class SessionStore: ObservableObject {
     /// One connection per other Mac in the remoteHosts setting (Remote.swift).
     let feeds: [RemoteFeed]
     private var remoteRefs: [String: RemoteRef] = [:]
-    private let io = DispatchQueue(label: "claude-dock.io", qos: .utility)
+    private let io = DispatchQueue(label: "agent-dock.io", qos: .utility)
     private var tracks: [String: Track] = [:]
     /// Terminal device → the claude running on it, as of the last scan.
     private var pids: [String: pid_t] = [:]
     private var timer: Timer?
+    private let dictationFocus = DictationFocus()
     private var busy = false
     private var firstPass = true
     /// The last dismissal, for "Bring back": which tabs, and the status event each one was showing.
@@ -81,6 +83,7 @@ final class SessionStore: ObservableObject {
     }
 
     func start() {
+        dictationFocus.start()
         feeds.forEach { $0.start() }
         tick()
         let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
@@ -185,14 +188,19 @@ final class SessionStore: ObservableObject {
     private func tick() {
         guard !busy else { return }
         busy = true
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == TerminalBridge.bundleID
-        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: TerminalBridge.bundleID).isEmpty
+        let terminalIDs = [TerminalBridge.bundleID, TerminalBridge.iTermID]
+        let front = terminalIDs.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
+        let running = terminalIDs.contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
         let log = self.log, terminal = self.terminal, scanner = self.scanner, feeds = self.feeds
         io.async {
             let procs = ClaudeProcess.all()
             let ttys = scanner.scan(procs)
             log.poll()
-            let hooks = log.latestByTTY()
+            let codex = Set(procs.compactMap { $0.name == "codex" ? $0.pid : nil })
+            let hooks = log.latestByTTY().filter { tty, hook in
+                guard let pid = ttys[tty] else { return false }
+                return codex.contains(pid) ? hook.codexPID == pid : hook.codexPID == nil
+            }
             var interrupts: [String: Double] = [:]
             var steps: [String: Steps] = [:]
             for (tty, h) in hooks where ttys[tty] != nil && (h.pending != nil || h.activity == .working) {
@@ -209,6 +217,7 @@ final class SessionStore: ObservableObject {
                             interrupts: interrupts.merging(r.interrupts) { a, _ in a },
                             scan: TerminalBridge.ScanResult(tabs: scan.tabs + r.tabs, error: scan.error),
                             steps: steps.merging(r.steps) { a, _ in a }, turns: log.takeTurns() + r.turns)
+            snap.codex = Set(ttys.filter { codex.contains($0.value) }.keys).union(r.codex)
             snap.remote = r.refs
             snap.initial = r.initial
             DispatchQueue.main.async {
@@ -245,7 +254,12 @@ final class SessionStore: ObservableObject {
             // Already there when we first looked (at launch, or in another Mac's first report): no sound or flag.
             let first = firstPass || (s.initial.contains(tty) && tracks[tty] == nil)
             var tr = tracks[tty] ?? Track(sinceKnown: !first)   // a claude that starts later: clock from now
-            let titleWorking: Bool? = tab.flatMap { TitleGlyph.working($0.title) }
+            // With a shared Codex server the hooks have no tty. The TUI itself
+            // prefixes the tab title with a braille spinner and removes it at rest.
+            let titleWorking: Bool? = tab.flatMap { tab in
+                if let working = TitleGlyph.working(tab.title) { return working }
+                return s.codex.contains(tty) && !tab.title.isEmpty ? false : nil
+            }
 
             if let w = titleWorking {
                 if w {
@@ -347,7 +361,7 @@ final class SessionStore: ObservableObject {
             out.append(Session(tty: tty, number: out.count + 1, name: name, status: st, detail: shown,
                                since: tr.since, needsYou: needs, isViewed: viewed, hooked: hook != nil,
                                sinceKnown: tr.sinceKnown, quiet: tr.quiet && st.isAsk, turnStart: turnStart, steps: steps,
-                               inTerminal: tab != nil, remote: s.remote[tty]?.host))
+                               inTerminal: tab != nil, remote: s.remote[tty]?.host, isCodex: s.codex.contains(tty)))
             tracks[tty] = tr
         }
         tracks = tracks.filter { s.ttys[$0.key] != nil }

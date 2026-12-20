@@ -26,7 +26,7 @@ enum HookLine {
         return out
     }
 
-    /// What `claude-dock-hook --context` prints at SessionStart: Claude Dock's note for Claude (see
+    /// What `agent-dock-hook --context` prints at SessionStart: Agent Dock's note for Claude (see
     /// ClaudeNote in the app), for chats in a terminal only. nil: print nothing.
     static func sessionContext(_ obj: [String: Any], note: String, interactive: Bool) -> [String: Any]? {
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)

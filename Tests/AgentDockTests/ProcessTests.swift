@@ -12,7 +12,7 @@ struct ProcessTests {
         ("2.1.332", "/Users/a/.local/share/claude/versions/2.1.332", true),           // native installer
         ("claude-wrap", "/opt/tools/bin/claude", true),
         ("zsh", "/bin/zsh", false),
-        ("claude-dock-hook", "/Users/a/Applications/Claude Dock.app/Contents/MacOS/claude-dock-hook", false),
+        ("agent-dock-hook", "/Users/a/Applications/Agent Dock.app/Contents/MacOS/agent-dock-hook", false),
         ("node", nil, false),
     ] as [(String, String?, Bool)])
     func recognizesClaude(name: String, path: String?, expected: Bool) {
@@ -60,7 +60,7 @@ struct ProcessTests {
 
     @Test func hookWalksUpToItsClaudeAndBorrowsTheTerminal() {
         let tree: [pid_t: Info] = [
-            500: Info(pid: 500, ppid: 400, tdev: -1, name: "claude-dock-hook"),
+            500: Info(pid: 500, ppid: 400, tdev: -1, name: "agent-dock-hook"),
             400: Info(pid: 400, ppid: 300, tdev: -1, name: "sh"),
             300: Info(pid: 300, ppid: 200, tdev: 3, name: "2.1.332"),
             200: Info(pid: 200, ppid: 100, tdev: 3, name: "zsh"),
@@ -117,5 +117,14 @@ struct ProcessTests {
         #expect(ClaudeProcess.all().contains { $0.pid == getpid() })
         #expect(ClaudeProcess.path(getpid()) != nil)
         #expect(ClaudeProcess.ttyName(-1) == nil)
+    }
+}
+
+@Test func codexCommands() {
+    for command in ["exec", "app-server", "review", "login", "--help"] {
+        #expect(!ClaudeProcess.isCodexChat(["codex", command]))
+    }
+    for args in [["codex"], ["codex", "resume"], ["codex", "-p", "work"], ["codex", "fix tests"]] {
+        #expect(ClaudeProcess.isCodexChat(args))
     }
 }

@@ -60,6 +60,7 @@ struct Session: Identifiable, Equatable {
     var inTerminal = false
     /// On another Mac (this is its SSH host name): a chat in tmux there, shown through Remote.swift.
     var remote: String?
+    var isCodex = false
 }
 
 enum Fmt {

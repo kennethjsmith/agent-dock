@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 @testable import ClaudeProcess
 
 /// Chats on another Mac: the feed's side (tmux, SSH connections, commands), the connection's matching to local
@@ -29,7 +29,7 @@ struct RemoteTests {
         #expect(Remote.parseSSHConnection("100.64.0.2 51234 100.64.0.1 22") == Remote.Conn(ip: "100.64.0.2", port: 51234))
         #expect(Remote.parseSSHConnection("") == nil && Remote.parseSSHConnection(nil) == nil)
         #expect(Remote.parseSSHConnection("1.2.3.4 x 5 6") == nil)
-        let d = UserDefaults(suiteName: "claude-dock-test-\(UUID().uuidString)")!
+        let d = UserDefaults(suiteName: "agent-dock-test-\(UUID().uuidString)")!
         d.set(["devbox", " mini.local ", "-oProxyCommand=sh", "a b", "me@box"], forKey: "remoteHosts")
         #expect(Remote.hosts(d) == ["devbox", "mini.local", "me@box"])
         d.set("devbox", forKey: "remoteHosts")
@@ -110,12 +110,13 @@ struct RemoteTests {
                     TermTab(windowID: 7, tabIndex: 2, frontmost: true, selected: false, tty: "/dev/ttys002", title: "zsh")]
         var snap = FeedSnapshot(panes: [
             RemotePane(tty: "/dev/ttys004", pid: 100, pane: "%3", session: "a", active: true, title: "✳ Fix", ports: [50001]),
-            RemotePane(tty: "/dev/ttys005", pid: 101, pane: "%4", session: "a", active: false, title: "◐ Other", ports: [50001]),
+            RemotePane(tty: "/dev/ttys005", pid: 101, pane: "%4", session: "a", active: false, title: "◐ Other", ports: [50001], isCodex: true),
             RemotePane(tty: "/dev/ttys001", pid: 102, pane: "%5", session: "b", active: true, title: "✳ Gone", ports: []),
         ])
         snap.hooks["/dev/ttys004"] = hook([ev("SessionStart", 1000, tty: "/dev/ttys004")])
         let r = RemoteMerge.build([.init(host: "devbox", snapshot: snap, first: true, turns: [Turn(session: "s1", start: 1, length: 9)])],
                                   tabs: tabs, sshPorts: ["/dev/ttys001": [50001, 22], "/dev/ttys002": [60000]])
+        #expect(r.codex == ["devbox:/dev/ttys005"])
         #expect(r.ttys == ["devbox:/dev/ttys004": 100, "devbox:/dev/ttys005": 101, "devbox:/dev/ttys001": 102])
         #expect(r.hooks.keys.sorted() == ["devbox:/dev/ttys004"])
         #expect(r.tabs == [TermTab(windowID: 7, tabIndex: 1, frontmost: true, selected: true, tty: "devbox:/dev/ttys004", title: "✳ Fix"),

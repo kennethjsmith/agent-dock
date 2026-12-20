@@ -143,6 +143,32 @@ struct HostBadge: View {
     }
 }
 
+/// Reuse the installed apps' monochrome menu bar artwork, cached across animation frames.
+private struct AgentMark: View {
+    let codex: Bool
+    let size: CGFloat
+
+    private static func load(_ id: String, _ file: String) -> NSImage? {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        return NSImage(contentsOf: app.appendingPathComponent("Contents/Resources/" + file))
+    }
+    private static let claude = load("com.anthropic.claudefordesktop", "TrayIconTemplate@3x.png")
+    private static let chatGPT = load("com.openai.codex", "chatgptTemplate@2x.png")
+        ?? load("com.openai.chat", "chatgptTemplate@2x.png")
+
+    var body: some View {
+        Group {
+            if let logo = codex ? Self.chatGPT : Self.claude {
+                Image(nsImage: logo).renderingMode(.template).resizable().scaledToFit()
+            } else {
+                Text(codex ? "CX" : "CL").font(.system(size: size * 0.62, weight: .bold))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(codex ? "Codex" : "Claude")
+    }
+}
+
 struct Row: View {
     let s: Session
     let skin: Skin
@@ -164,8 +190,9 @@ struct Row: View {
             StatusIcon(status: s.status, color: c, t: t, m: m)
             VStack(alignment: .leading, spacing: 3 * fs) {
                 HStack(spacing: 6 * fs) {
+                    AgentMark(codex: s.isCodex, size: 16 * fs).foregroundStyle(skin.text)
                     SkinText(text: s.name, style: skin.nameStyle, color: skin.text, m: m,
-                             maxWidth: m.width - (tint == nil ? 130 : 190) * fs, wave: s.needsYou && skin.wave ? t : nil)
+                             maxWidth: m.width - (tint == nil ? 152 : 212) * fs, wave: s.needsYou && skin.wave ? t : nil)
                     if let tint, let host = s.remote { HostBadge(host: host, color: tint, m: m) }
                     Spacer(minLength: 4)
                     Text(s.sinceKnown ? Fmt.short(now.timeIntervalSince(s.since)) : "")
@@ -242,7 +269,7 @@ struct PanelBody: View {
 
     private var titleBar: some View {
         HStack(spacing: 8 * m.fs) {
-            Text("Claude").font(systemFont(skin.titleStyle, m.fs)).foregroundStyle(skin.titleText)
+            Text("Agent Dock").font(systemFont(skin.titleStyle, m.fs)).foregroundStyle(skin.titleText)
             if needs > 0 {
                 Text("\(needs)")
                     .font(.system(size: 10 * m.fs, weight: .bold))
@@ -263,7 +290,7 @@ struct PanelBody: View {
     private var list: some View {
         VStack(spacing: m.rowGap) {
             if sessions.isEmpty {
-                SkinText(text: "No Claude sessions running", style: skin.subStyle, color: skin.subText, m: m)
+                SkinText(text: "No sessions running", style: skin.subStyle, color: skin.subText, m: m)
                     .frame(maxWidth: .infinity, minHeight: m.rowH, maxHeight: m.rowH)
             }
             ForEach(sessions) { s in
@@ -329,8 +356,9 @@ struct PeekTab: View {
             StatusIcon(status: s.status, color: c, t: t, m: m)
             VStack(alignment: .leading, spacing: 3 * fs) {
                 HStack(spacing: 6 * fs) {
+                    AgentMark(codex: s.isCodex, size: 16 * fs).foregroundStyle(skin.text)
                     SkinText(text: s.name, style: skin.nameStyle, color: skin.text, m: m,
-                             maxWidth: m.peekW - m.peekSway - (tint == nil ? 60 : 120) * fs, wave: skin.wave ? t : nil)
+                             maxWidth: m.peekW - m.peekSway - (tint == nil ? 82 : 142) * fs, wave: skin.wave ? t : nil)
                     if let tint, let host = s.remote { HostBadge(host: host, color: tint, m: m) }
                 }
                 HStack(spacing: 5 * fs) {

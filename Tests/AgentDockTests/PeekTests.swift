@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 
 /// The peek tabs' animation timing, gesture thresholds and layout, and the panel's layout.
 struct PeekTests {

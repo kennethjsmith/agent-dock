@@ -161,12 +161,12 @@ final class TurnHistory {
 }
 
 /// The note "Ask Claude to report its steps" puts in each new Claude session. The app leaves it in a
-/// file; the hook (`claude-dock-hook --context`, at session start) hands it to Claude if it's there.
+/// file; the hook (`agent-dock-hook --context`, at session start) hands it to Claude if it's there.
 enum ClaudeNote {
     static let file = Paths.support.appendingPathComponent("claude-note.md")
 
     static let text = """
-        Claude Dock, a progress display on this Mac, shows how far along this session is. When a request \
+        Agent Dock, a progress display on this Mac, shows how far along this session is. When a request \
         will take more than a minute, put a line like ⏱ 0/5 at the start of your first message, where 5 is the \
         number of steps you expect. Each time you finish a step, start your next message with the count so far, \
         e.g. ⏱ 2/5, and change the total if the plan changes. Keep each marker on its own line. Skip this for \

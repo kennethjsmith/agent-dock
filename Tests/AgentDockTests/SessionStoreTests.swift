@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 
 /// Merging hooks, tab titles and transcripts into one status per tab: what's flagged, what peeks,
 /// what makes a sound.
@@ -16,9 +16,9 @@ final class SessionStoreTests {
 
     /// One pass: the hook state so far, the tab's title, and when.
     func pass(_ events: [[String: Any]], title: String?, at t: Double, looking: Bool = false,
-              interrupt: Double? = nil) {
+              interrupt: Double? = nil, codex: Bool = false) {
         let tabs = title.map { [TermTab(windowID: 1, tabIndex: 1, frontmost: true, selected: looking, tty: tty, title: $0)] } ?? []
-        let snap = SessionStore.Snap(ttys: [tty: 100], hooks: events.isEmpty ? [:] : [tty: hook(events)],
+        let snap = SessionStore.Snap(codex: codex ? [tty] : [], ttys: [tty: 100], hooks: events.isEmpty ? [:] : [tty: hook(events)],
                                      interrupts: interrupt.map { [tty: $0] } ?? [:],
                                      scan: TerminalBridge.ScanResult(tabs: tabs, error: nil))
         store.merge(snap, terminalFront: looking, now: Date(timeIntervalSince1970: t))
@@ -26,6 +26,19 @@ final class SessionStoreTests {
 
     var session: Session { store.sessions[0] }
     let bash: [String: Any] = ["tool_name": "Bash", "detail": "rm -rf out"]
+
+    @Test func codexSharedServerWithoutHooks() {
+        pass([], title: "workspace", at: 1000, codex: true)
+        #expect(session.status == .idle)
+        pass([], title: "⠋ workspace", at: 1001, codex: true)
+        #expect(session.status == .working)
+        #expect(session.name == "workspace")
+        #expect(session.isCodex)
+        pass([], title: "⠹ workspace", at: 1002, codex: true)
+        #expect(session.status == .working)
+        pass([], title: "workspace", at: 1003, codex: true)
+        #expect(session.status == .done)
+    }
 
     @Test func approvalFlagsPeeksAndCues_thenClearsWhenTheTitleSpinsAgain() {
         var events = [ev("SessionStart", 1000)]

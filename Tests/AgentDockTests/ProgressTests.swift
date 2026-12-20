@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 
 /// The progress estimate: Claude's "⏱ 2/5" lines, past turn lengths, and the bar and time drawn from them.
 struct ProgressTests {

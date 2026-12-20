@@ -1,6 +1,6 @@
-# Claude Dock
+# Agent Dock
 
-A hidden sidebar on the left edge of the screen for your Claude Code sessions in macOS Terminal.
+A hidden sidebar on the left edge of the screen for your Claude Code and Codex sessions in Terminal or iTerm2 on macOS.
 Touch the left edge with the mouse and it slides out, like the Dock: one row per session, showing what
 it's doing and for how long. Click a row to jump to that Terminal tab. Right-click a row for more.
 
@@ -76,20 +76,21 @@ Skins: **Glass**, **Midnight**, **Daylight**, **Neon**.
 ## Install
 
 You need macOS 14 or newer, the Xcode Command Line Tools (for Swift 5.9 or newer; `git` needs them too),
-and Claude Code running in **Terminal.app**.
+and Claude Code or Codex CLI running in **Terminal.app** or **iTerm2**.
 
 ```sh
-git clone https://github.com/kennethjsmith/claude-dock.git
+git clone https://github.com/kennethjsmith/agent-dock.git
 ```
 
-Then double-click **`Install.command`** in the `claude-dock` folder (or run `./Install.command`). It:
+Then double-click **`Install.command`** in the `agent-dock` folder (or run `./Install.command`). It:
 
-1. builds `Claude Dock.app` from source and copies it to `~/Applications`,
+1. builds `Agent Dock.app` from source and copies it to `~/Applications`,
 2. adds its hooks to `~/.claude/settings.json` (after copying that file to
-   `settings.json.before-claude-dock-hooks-<date>` next to it),
-3. starts it, and turns on Open at login.
+   `settings.json.before-agent-dock-hooks-<date>` next to it),
+3. adds status hooks to `~/.codex/hooks.json` if your Codex configuration folder exists,
+4. starts Agent Dock and enables Open at Login on first launch.
 
-The first time, macOS asks whether Claude Dock may control Terminal: click **OK**. It needs that to read
+The first time, macOS asks whether Agent Dock may control Terminal: click **OK**. It needs that to read
 the tab titles and to switch tabs (if you refuse, the panel shows an "Allow Terminal access" button that
 takes you to the setting). Claude sessions that are already open start reporting the next time they do
 something.
@@ -116,19 +117,19 @@ Dock can show those chats too, under the tab they're in. They're tinted, with a 
 name, so you can tell them from this Mac's. Clicking one brings its tab forward and switches tmux to its
 pane; Quit this chat ends it there.
 
-1. Install Claude Dock, with its hooks, on the other Mac too.
+1. Install Agent Dock, with its hooks, on the other Mac too.
 2. Here, name the SSH host (as you'd type it after `ssh`, and able to log in without a password):
 
    ```sh
    defaults write com.ken.claude-dock remoteHosts -array othermac
    ```
 
-   then quit and reopen Claude Dock. Its menu shows whether each host is connected.
+   then quit and reopen Agent Dock. Its menu shows whether each host is connected.
 
-Claude Dock keeps one SSH connection open to each host, running `ClaudeDock --feed` there. The feed
+Agent Dock keeps one SSH connection open to each host, running `AgentDock --feed` there. The feed
 reports the tmux chats whose session is open from this Mac (or was last opened from it), once a second
 while something changes. A chat goes under the tab whose `ssh` connection has its session open, matched
-by the connection's source port, which tmux keeps in `SSH_CONNECTION`. `ClaudeDock --check-remote` tests
+by the connection's source port, which tmux keeps in `SSH_CONNECTION`. `AgentDock --check-remote` tests
 the connections without opening anything. `defaults write com.ken.claude-dock remoteTint -string 2BB3C0`
 picks another tint.
 
@@ -144,7 +145,7 @@ it keeps the start time and length of your last 500 turns in `turns.json` in the
 
 Three sources, merged once a second (`SessionStore.swift`):
 
-1. **Hooks** (`claude-dock-hook`, all `async` so they never slow Claude down, except a quick one at
+1. **Hooks** (`agent-dock-hook`, all `async` so they never slow Claude down, except a quick one at
    session start that hands Claude the step-count note, and only while that option is on). This is the only way to
    tell an approval from a question from "done", and it carries the details (tool, command, Claude's last
    message, error type). Hooks have no terminal of their own, so the hook walks up the process tree to the
@@ -188,7 +189,32 @@ Building, the tests, the debugging flags and a map of the source files are in
 
 Other screen edges · a global hotkey · focusing sessions in other terminal apps.
 
+## Codex CLI
+
+In macOS Terminal, run `codex` from your project folder to start a chat, or
+`codex resume` to pick an earlier chat. Open another tab for another session.
+Session titles show a small ChatGPT logo for Codex and a Claude logo for Claude Code. If the desktop artwork is unavailable, the labels are CX and CL. Desktop chats aren't tracked.
+With Codex's shared server, hooks have no Terminal tab. The Dock uses the
+default tab title spinner to detect work and completion. Keep the title's
+activity indicator enabled. Tool details and approval alerts require hooks
+that can be associated with a tab.
+
+Install.command adds status hooks when your Codex configuration folder exists.
+If you set up Codex later, run `python3 scripts/install-hooks.py --codex` and start
+a new chat. Review the Agent Dock hooks if Codex asks. These hooks report starts,
+prompts, tool use, approval requests and stops to the same local event files as
+Claude Code. They don't approve requests. An interrupted turn may still show as
+working until the next event. Claude's progress note and transcript checks don't
+apply to Codex. Remove just these status hooks with
+`python3 scripts/install-hooks.py --codex --remove`.
+
+
+## Compatibility
+
+Upgrading from Claude Dock keeps your preferences and session history. The original bundle identifier and event folder remain in use. Restart existing CLI sessions after upgrading so they pick up the new hook paths.
+
+If Karabiner-Elements is installed, Agent Dock updates the local variable `agent_dock_iterm_codex_until` while Codex has focus in iTerm2. Custom keyboard rules can use this timestamp to detect that focus.
+
 ## License
 
-MIT, see [LICENSE](LICENSE). This is a personal project, not affiliated with or endorsed by Anthropic.
-"Claude" and "Claude Code" are trademarks of Anthropic.
+[MIT](LICENSE). Agent Dock is an independent project with no affiliation with Anthropic or OpenAI. Provider logos are loaded locally from installed desktop apps.

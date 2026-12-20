@@ -43,7 +43,7 @@ enum LoginItem {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            NSLog("Claude Dock: login item change failed: \(error)")
+            NSLog("Agent Dock: login item change failed: \(error)")
         }
     }
 

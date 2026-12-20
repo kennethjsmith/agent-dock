@@ -1,7 +1,7 @@
-// claude-dock-hook: Claude Code runs this (async) on hook events. It reads the event JSON on
+// agent-dock-hook: Claude Code runs this (async) on hook events. It reads the event JSON on
 // stdin, boils it down to a short summary (HookLine), and appends one line to
 // ~/Library/Application Support/Claude Dock/events/<session_id>.jsonl.
-// `--context` (SessionStart only, not async): print Claude Dock's note for Claude, if there is one.
+// `--context` (SessionStart only, not async): print Agent Dock's note for Claude, if there is one.
 // It must never get in Claude's way, so every failure path just exits 0.
 import ClaudeProcess
 import Darwin
@@ -26,7 +26,16 @@ if CommandLine.arguments.contains("--context") {
     exit(0)
 }
 
-let summary = HookLine.make(event, ts: Date().timeIntervalSince1970, tty: term.tty, claudePID: term.claude)
+let codex = CommandLine.arguments.contains("--codex")
+if codex {
+    guard term.tty != nil, let pid = term.claude, ClaudeProcess.info(pid)?.name == "codex",
+          let args = ClaudeProcess.arguments(pid), ClaudeProcess.isCodexChat(args) else { exit(0) }
+}
+var summary = HookLine.make(event, ts: Date().timeIntervalSince1970, tty: term.tty, claudePID: term.claude)
+if codex {
+    summary["provider"] = "codex"
+    summary.removeValue(forKey: "transcript_path")
+}
 guard var line = try? JSONSerialization.data(withJSONObject: summary) else { exit(0) }
 line.append(0x0A)
 

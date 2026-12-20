@@ -18,6 +18,7 @@ struct PendingAsk: Codable, Equatable {
 /// What the hook events say about one Claude session. (Codable: another Mac's feed sends these.)
 struct HookSession: Codable, Equatable {
     let id: String
+    var codexPID: Int32?
     var tty: String?
     var cwd: String?
     var transcript: String?
@@ -58,6 +59,7 @@ struct HookSession: Codable, Equatable {
         // Hooks run async, so lines can land slightly out of order. Ignore stale ones.
         guard ts >= lastTS else { return nil }
         lastTS = ts
+        if o["provider"] as? String == "codex" { codexPID = o["claude_pid"] as? Int32 }
         var finished: Turn?
 
         let event = o["event"] as? String ?? ""

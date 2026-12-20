@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 
 /// Text formatting, tab-title glyphs, statuses, sounds.
 struct FormattingTests {
@@ -121,7 +121,7 @@ struct InstallHooksTests {
 
     func ours(_ hooks: [String: [[String: Any]]]) -> Int {
         hooks.values.flatMap { $0 }.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }
-            .filter { ($0["command"] as? String ?? "").contains("claude-dock-hook") }.count
+            .filter { ($0["command"] as? String ?? "").contains("agent-dock-hook") }.count
     }
 
     @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: python)))
@@ -142,9 +142,9 @@ struct InstallHooksTests {
         // At session start: the async status hook, then the note hook, which has to run in step to be heard.
         let start = (h["SessionStart"] ?? []).compactMap { ($0["hooks"] as? [[String: Any]])?.first }
         #expect(start.map { $0["async"] as? Bool } == [true, nil])
-        #expect((start.last?["command"] as? String)?.hasSuffix("claude-dock-hook\" --context") == true)
+        #expect((start.last?["command"] as? String)?.hasSuffix("agent-dock-hook\" --context") == true)
         let backups = try FileManager.default.contentsOfDirectory(atPath: settings.deletingLastPathComponent().path)
-            .filter { $0.hasPrefix("settings.json.before-claude-dock-hooks-") }
+            .filter { $0.hasPrefix("settings.json.before-agent-dock-hooks-") }
         #expect(backups.count == 1)
 
         #expect(try run("--remove") == 0)

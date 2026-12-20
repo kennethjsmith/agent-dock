@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClaudeDock
+@testable import AgentDock
 
 func ev(_ event: String, _ ts: Double, _ extra: [String: Any] = [:], session: String = "s1",
         tty: String = "/dev/ttys001") -> [String: Any] {

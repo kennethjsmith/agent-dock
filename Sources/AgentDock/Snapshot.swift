@@ -2,11 +2,11 @@ import AppKit
 import CoreImage
 import SwiftUI
 
-/// `ClaudeDock --snapshot <dir> [--large]` renders every skin (panel + peek tabs) with sample
+/// `AgentDock --snapshot <dir> [--large]` renders every skin (panel + peek tabs) with sample
 /// sessions to PNGs, so looks can be checked without touching the real screen. Add
 /// `--wallpaper <image>` to put that picture behind them, blurred under the panels the way
 /// frosted glass shows it, for README screenshots.
-/// `ClaudeDock --dump [seconds]` prints what the live detection sees, once a second.
+/// `AgentDock --dump [seconds]` prints what the live detection sees, once a second.
 @MainActor
 enum DevModes {
     static func snapshot(dir: String, large: Bool, wallpaper: String? = nil) {
@@ -16,12 +16,12 @@ enum DevModes {
         let sessions = [
             Session(tty: "/dev/ttys000", number: 1, name: "Fix flaky login test", status: .working,
                     detail: "Bash: swift build -c release", since: ago(42), needsYou: false, isViewed: false, hooked: true,
-                    turnStart: ago(140)),
+                    turnStart: ago(140), isCodex: true),
             Session(tty: "/dev/ttys003", number: 2, name: "api-server", status: .approval,
                     detail: "Bash: rm -rf out/cache", since: ago(185), needsYou: true, isViewed: false, hooked: true,
                     remote: "devbox"),
             Session(tty: "/dev/ttys004", number: 3, name: "Write release notes for v2.3", status: .done,
-                    detail: "The release notes are in CHANGELOG.md, ready for review.", since: ago(727), needsYou: true, isViewed: false, hooked: true),
+                    detail: "The release notes are in CHANGELOG.md, ready for review.", since: ago(727), needsYou: true, isViewed: false, hooked: true, isCodex: true),
             Session(tty: "/dev/ttys010", number: 4, name: "docs-site", status: .question,
                     detail: "Which page should the new guide link from?", since: ago(64), needsYou: true, isViewed: false, hooked: true),
             Session(tty: "/dev/ttys014", number: 5, name: "dotfiles", status: .done,
@@ -91,9 +91,9 @@ enum DevModes {
         return CIContext().createCGImage(top.composited(over: under), from: box)
     }
 
-    /// `ClaudeDock --check-remote`: connect to each host's feed once and say what came back.
+    /// `AgentDock --check-remote`: connect to each host's feed once and say what came back.
     static func checkRemote(_ hosts: [String]) -> Bool {
-        if hosts.isEmpty { print("Claude Dock: no remoteHosts setting, so it shows this Mac's chats only"); return true }
+        if hosts.isEmpty { print("Agent Dock: no remoteHosts setting, so it shows this Mac's chats only"); return true }
         var ok = true
         for host in hosts {
             let feed = RemoteFeed(host: host, retry: false)
@@ -104,15 +104,15 @@ enum DevModes {
                 Thread.sleep(forTimeInterval: 0.25)
                 switch feed.state {
                 case .connected(let n):
-                    print("Claude Dock: \(host) answers (\(n) Claude chat\(n == 1 ? "" : "s") open from this Mac in tmux there)")
+                    print("Agent Dock: \(host) answers (\(n) Claude chat\(n == 1 ? "" : "s") open from this Mac in tmux there)")
                     feed.stop()
                     said = true
                 case .failed(let why):
-                    print("Claude Dock: can't reach \(host)'s feed: \(why)")
+                    print("Agent Dock: can't reach \(host)'s feed: \(why)")
                     ok = false
                     said = true
                 case .signIn(let url):
-                    if !said { print("Claude Dock: \(host) asks to sign in first: \(url.absoluteString)") }
+                    if !said { print("Agent Dock: \(host) asks to sign in first: \(url.absoluteString)") }
                     said = true
                     continue
                 case .connecting:
@@ -121,7 +121,7 @@ enum DevModes {
                 break
             }
             if case .connected = feed.state {} else if case .failed = feed.state {} else {
-                print("Claude Dock: no answer from \(host)")
+                print("Agent Dock: no answer from \(host)")
                 ok = false
             }
             feed.stop()
@@ -150,7 +150,7 @@ enum DevModes {
         }
     }
 
-    /// `ClaudeDock --swipe-test`: runs its own dock, waits for peek tabs, then feeds synthetic drags,
+    /// `AgentDock --swipe-test`: runs its own dock, waits for peek tabs, then feeds synthetic drags,
     /// swipes and clicks through the app's event monitor and prints what's still peeking after each.
     static func swipeTest() {
         let store = SessionStore()

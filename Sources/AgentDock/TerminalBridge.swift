@@ -22,7 +22,7 @@ final class TerminalBridge: @unchecked Sendable {
         var error: Int?
     }
 
-    private let queue = DispatchQueue(label: "claude-dock.terminal", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "agent-dock.terminal", qos: .userInitiated)
     private var permissionChecked = false
 
     // MARK: Apple Event plumbing
@@ -84,14 +84,84 @@ final class TerminalBridge: @unchecked Sendable {
         d.descriptorType == fcc("null") || (d.descriptorType == fcc("type") && d.typeCodeValue == fcc("msng"))
     }
 
+    static let iTermID = "com.googlecode.iterm2"
+
+    private static func iTermEvent(_ cls: String, _ id: String, _ object: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+        let e = NSAppleEventDescriptor(eventClass: fcc(cls), eventID: fcc(id),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: iTermID),
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        e.setParam(object, forKeyword: fcc("----"))
+        return try e.sendEvent(options: [.waitForReply], timeout: 1).paramDescriptor(forKeyword: fcc("----")) ?? .null()
+    }
+
+    private static func iTermGet(_ property: String, _ object: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor {
+        try iTermEvent("core", "getd", prop(property, of: object))
+    }
+
+    private static var iTermRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: iTermID).isEmpty
+    }
+
+    static func activeITermTTY() -> String? {
+        let frontWindow = spec("cwin", "indx", NSAppleEventDescriptor(int32: 1), .null())
+        return try? iTermGet("Stty", prop("Wcsn", of: frontWindow)).stringValue
+    }
+
+    private func iTermTabs() throws -> [TermTab] {
+        let tabs = Self.spec("Trmt", "indx", Self.every, Self.windows)
+        let panes = Self.spec("Trms", "indx", Self.every, tabs)
+        let ttys = Self.items(try Self.iTermGet("Stty", panes))
+        let titles = Self.items(try Self.iTermGet("pnam", panes))
+        let ids = Self.items(try Self.iTermGet("ID  ", Self.windows))
+        let active = Self.activeITermTTY()
+        var result: [TermTab] = []
+        for w in 0..<min(ids.count, ttys.count) {
+            for (t, tab) in Self.items(ttys[w]).enumerated() {
+                for (p, pane) in Self.items(tab).enumerated() {
+                    guard let tty = pane.stringValue else { continue }
+                    let title = titles.indices.contains(w) ? titles[w].atIndex(t+1)?.atIndex(p+1)?.stringValue : nil
+                    result.append(TermTab(windowID: ids[w].int32Value, tabIndex: Int32(t+1),
+                        frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.iTermID && active == tty,
+                        selected: active == tty, tty: tty, title: title ?? ""))
+                }
+            }
+        }
+        return result
+    }
+
+    private func actOnITerm(_ tty: String, close: Bool) -> Bool {
+        guard Self.iTermRunning, let tab = try? iTermTabs().first(where: { $0.tty == tty }) else { return false }
+        let win = Self.window(id: tab.windowID)
+        let tabObject = Self.spec("Trmt", "indx", NSAppleEventDescriptor(int32: tab.tabIndex), win)
+        let panes = Self.spec("Trms", "indx", Self.every, tabObject)
+        guard let devices = try? Self.items(Self.iTermGet("Stty", panes)),
+              let index = devices.firstIndex(where: { $0.stringValue == tty }) else { return true }
+        let pane = Self.spec("Trms", "indx", NSAppleEventDescriptor(int32: Int32(index+1)), tabObject)
+        guard (try? Self.iTermGet("Stty", pane).stringValue) == tty else { return true }
+        if close { _ = try? Self.iTermEvent("core", "clos", pane) }
+        else {
+            for object in [win, tabObject, pane] { _ = try? Self.iTermEvent("Itrm", "slct", object) }
+            NSRunningApplication.runningApplications(withBundleIdentifier: Self.iTermID).first?.activate()
+        }
+        return true
+    }
+
     // MARK: Public
 
     /// Blocking; call off the main thread. The first call may show the "control Terminal" prompt.
     func scan() -> ScanResult {
         queue.sync {
+            var extra: [TermTab] = []
+            var extraError: Int?
+            if Self.iTermRunning {
+                do { extra = try iTermTabs() } catch { extraError = (error as NSError).code }
+            }
+            if NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty {
+                return ScanResult(tabs: extra, error: extraError)
+            }
             if !permissionChecked {
                 let status = AEDeterminePermissionToAutomateTarget(Self.target.aeDesc, typeWildCard, typeWildCard, true)
-                if status == Self.notAuthorized { return ScanResult(tabs: [], error: Int(status)) }
+                if status == Self.notAuthorized { return ScanResult(tabs: extra, error: Int(status)) }
                 if status == noErr { permissionChecked = true }
             }
             do {
@@ -109,16 +179,16 @@ final class TerminalBridge: @unchecked Sendable {
                     for t in 0..<wt.count {
                         guard let tty = wt[t].stringValue else { continue }
                         out.append(TermTab(windowID: ids[w].int32Value, tabIndex: Int32(t + 1),
-                                           frontmost: w < front.count && front[w].booleanValue,
+                                           frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.bundleID && w < front.count && front[w].booleanValue,
                                            selected: t < ws.count && ws[t].booleanValue,
                                            tty: tty, title: t < wn.count ? wn[t].stringValue ?? "" : ""))
                     }
                 }
-                return ScanResult(tabs: out, error: nil)
+                return ScanResult(tabs: out + extra, error: extraError)
             } catch {
                 let code = (error as NSError).code
                 if code == Self.notAuthorized { permissionChecked = false }
-                return ScanResult(tabs: [], error: code)
+                return ScanResult(tabs: extra, error: code)
             }
         }
     }
@@ -126,6 +196,7 @@ final class TerminalBridge: @unchecked Sendable {
     /// Bring the tab on this terminal device to the front, un-minimizing its window if needed.
     func focus(tty: String) {
         queue.async {
+            if self.actOnITerm(tty, close: false) { return }
             let tabs = self.scanUnlocked()
             if let tab = tabs.first(where: { $0.tty == tty }) {
                 let win = Self.window(id: tab.windowID)
@@ -143,6 +214,7 @@ final class TerminalBridge: @unchecked Sendable {
     /// still running in it, Terminal asks first, as it does when you close a tab yourself.
     func close(tty: String) {
         queue.async {
+            if self.actOnITerm(tty, close: true) { return }
             let tabs = self.scanUnlocked()
             guard let tab = tabs.first(where: { $0.tty == tty }),
                   tabs.filter({ $0.windowID == tab.windowID }).count == 1 else { return }

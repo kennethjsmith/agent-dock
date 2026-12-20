@@ -3,8 +3,8 @@ import ClaudeProcess
 import Darwin
 
 // Chats on another Mac, run in tmux there and reached from a Terminal tab here over SSH
-// (`ssh -t host tmux ...`). The other Mac runs Claude Dock too, with its hooks: there,
-// `ClaudeDock --feed` (Feed) reports its tmux chats that were last attached from this Mac, once a
+// (`ssh -t host tmux ...`). The other Mac runs Agent Dock too, with its hooks: there,
+// `AgentDock --feed` (Feed) reports its tmux chats that were last attached from this Mac, once a
 // second while something changes. Here, RemoteFeed keeps one SSH connection per host open for that
 // feed, and RemoteMerge folds its chats in with the local ones: each one under the Terminal tab whose
 // ssh connection is attached to its tmux session (matched by the connection's source port, which
@@ -30,6 +30,7 @@ struct RemotePane: Codable, Equatable {
     var title: String
     /// Source ports of the SSH connections from the asking Mac that have its session open now.
     var ports: [Int]
+    var isCodex: Bool?
 }
 
 /// One report from the other Mac's feed.
@@ -129,6 +130,7 @@ enum RemoteMerge {
         var steps: [String: Steps] = [:]
         var turns: [Turn] = []
         var tabs: [TermTab] = []
+        var codex: Set<String> = []
         var refs: [String: RemoteRef] = [:]
         var initial: Set<String> = []
     }
@@ -143,6 +145,7 @@ enum RemoteMerge {
                 let k = key(f.host, p.tty)
                 let tab = tabs.first { t in !(sshPorts[t.tty] ?? []).isDisjoint(with: p.ports) }
                 r.ttys[k] = p.pid
+                if p.isCodex ?? (f.snapshot.hooks[p.tty]?.codexPID == p.pid) { r.codex.insert(k) }
                 if let h = f.snapshot.hooks[p.tty] { r.hooks[k] = h }
                 if let i = f.snapshot.interrupts[p.tty] { r.interrupts[k] = i }
                 if let s = f.snapshot.steps[p.tty] { r.steps[k] = s }
@@ -160,7 +163,7 @@ enum RemoteMerge {
 
 // MARK: - Here: the connection to another Mac's feed
 
-/// Keeps `ssh <host> <Claude Dock there> --feed` running and holds its latest report. Reconnects with a
+/// Keeps `ssh <host> <Agent Dock there> --feed` running and holds its latest report. Reconnects with a
 /// growing pause when the connection drops, and when the feed goes quiet for 45 seconds.
 final class RemoteFeed: @unchecked Sendable {
     enum State: Equatable {
@@ -188,11 +191,11 @@ final class RemoteFeed: @unchecked Sendable {
     private var stopped = false
     private var problem = ""
     private var watchdog: DispatchSourceTimer?
-    private let queue = DispatchQueue(label: "claude-dock.remote")
+    private let queue = DispatchQueue(label: "agent-dock.remote")
 
-    /// What runs there: the first installed Claude Dock that has a feed (newer than this feature: its Info.plist
+    /// What runs there: the first installed Agent Dock that has a feed (newer than this feature: its Info.plist
     /// says ClaudeDockFeed), so an older copy never starts as a second app over SSH.
-    static let defaultCommand = #"for d in "$HOME/Applications" /Applications; do a="$d/Claude Dock.app"; if grep -q ClaudeDockFeed "$a/Contents/Info.plist" 2>/dev/null; then exec "$a/Contents/MacOS/ClaudeDock" --feed; fi; done; echo "no Claude Dock with a feed on this Mac (update it there)" >&2; exit 127"#
+    static let defaultCommand = #"for d in "$HOME/Applications" /Applications; do for name in Agent Claude; do a="$d/$name Dock.app"; if grep -q ClaudeDockFeed "$a/Contents/Info.plist" 2>/dev/null; then exec "$a/Contents/MacOS/${name}Dock" --feed; fi; done; done; echo "no Agent Dock with a feed on this Mac (update it there)" >&2; exit 127"#
 
     /// retry: reconnect after it drops (the app); false for a one-off check.
     init(host: String, command: String = RemoteFeed.defaultCommand, retry: Bool = true) {
@@ -347,7 +350,7 @@ final class RemoteFeed: @unchecked Sendable {
 
 // MARK: - There: the feed
 
-/// `ClaudeDock --feed`: run over SSH by another Mac's Claude Dock. Writes a FeedSnapshot as one JSON line when
+/// `AgentDock --feed`: run over SSH by another Mac's Agent Dock. Writes a FeedSnapshot as one JSON line when
 /// something changes (and every 15 s regardless), and takes "focus <pane>" and "quit <tty> <pid>" lines on
 /// stdin. Only tmux chats whose session was last attached from the asking Mac's address are reported, and only
 /// those can be focused or quit. Ends when stdin closes (the connection went away). `--once`: one report.
@@ -514,11 +517,14 @@ enum Feed {
         var last = Data()
         var sentAt = Date.distantPast
         while true {
-            let claudes = scanner.scan()
+            let processes = ClaudeProcess.all()
+            let claudes = scanner.scan(processes)
+            let codex = Set(processes.filter { $0.name == "codex" }.map(\.pid))
             let listed = tmux?.run(["list-panes", "-a", "-F", paneFormat, ";", "list-clients", "-F", clientFormat]) ?? ""
             let (lines, clients) = parse(listed)
             let conns = connections.of(panes: lines, clients: clients)
-            let panes = Feed.panes(lines, claudes: claudes, connections: conns, from: from)
+            var panes = Feed.panes(lines, claudes: claudes, connections: conns, from: from)
+            for i in panes.indices { panes[i].isCodex = codex.contains(panes[i].pid) }
             log.poll()
             var snap = FeedSnapshot(panes: panes)
             let hooks = log.latestByTTY()
