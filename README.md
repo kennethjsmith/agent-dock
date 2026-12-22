@@ -213,7 +213,7 @@ apply to Codex. Remove just these status hooks with
 
 Upgrading from Claude Dock keeps your preferences and session history. The original bundle identifier and event folder remain in use. Restart existing CLI sessions after upgrading so they pick up the new hook paths.
 
-If Karabiner-Elements is installed, Agent Dock updates the local variable `agent_dock_iterm_codex_until` while Codex has focus in iTerm2. Custom keyboard rules can use this timestamp to detect that focus.
+If Karabiner-Elements is installed, Agent Dock updates the local variable `agent_dock_iterm_codex_until` while Codex has focus in iTerm2, or a tab there shows a Claude or Codex chat on another Mac (`remoteHosts`). Custom keyboard rules can use this timestamp to detect that focus.
 
 ## License
 

@@ -124,6 +124,11 @@ struct RemoteTests {
         #expect(r.refs["devbox:/dev/ttys004"] == RemoteRef(host: "devbox", tty: "/dev/ttys004", pid: 100, pane: "%3", localTTY: "/dev/ttys001"))
         #expect(r.refs["devbox:/dev/ttys001"]?.localTTY == nil)   // nobody here has its session open
         #expect(r.initial.count == 3 && r.turns.count == 1)
+        #expect(r.shownTTYs == ["/dev/ttys001"])   // where holding Space dictates into the chat
+        var hidden = snap
+        for i in hidden.panes.indices { hidden.panes[i].active = false }
+        #expect(RemoteMerge.build([.init(host: "devbox", snapshot: hidden, first: false)], tabs: tabs,
+                                  sshPorts: ["/dev/ttys001": [50001]]).shownTTYs.isEmpty)
         #expect(RemoteMerge.build([.init(host: "devbox", snapshot: snap, first: false)], tabs: tabs, sshPorts: [:]).initial.isEmpty)
     }
 

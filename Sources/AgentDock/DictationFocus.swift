@@ -2,11 +2,20 @@ import AppKit
 import Darwin
 import ClaudeProcess
 
-/// Refresh a short lease while Codex owns the foreground process group in the focused pane.
+/// Refresh a short lease while the focused iTerm2 pane wants OpenAI dictation: Codex owns its foreground process
+/// group, or it shows a chat on another Mac over SSH (Claude or Codex: neither can hear this Mac's microphone there).
 final class DictationFocus: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private var expires: Int64 = 0
     private let scanner = ClaudeScanner()
+    private let lock = NSLock()
+    private var _remoteTTYs: Set<String> = []
+
+    /// Terminal devices here whose tab is showing another Mac's chat (RemoteMerge.Result.shownTTYs).
+    var remoteTTYs: Set<String> {
+        get { lock.withLock { _remoteTTYs } }
+        set { lock.withLock { _remoteTTYs = newValue } }
+    }
 
     private let cli = "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
 
@@ -21,9 +30,10 @@ final class DictationFocus: @unchecked Sendable {
 
     deinit { timer?.cancel() }
 
-    private func hasCodexFocus() -> Bool {
+    private func wantsDictation() -> Bool {
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == TerminalBridge.iTermID,
               let tty = TerminalBridge.activeITermTTY(), tty.hasPrefix("/dev/ttys") else { return false }
+        if remoteTTYs.contains(tty) { return true }
         let processes = ClaudeProcess.all()
         guard let pid = scanner.scan(processes)[tty] else { return false }
         return processes.contains { $0.pid == pid && $0.name == "codex" && $0.foregroundGroup == getpgid(pid) }
@@ -31,7 +41,7 @@ final class DictationFocus: @unchecked Sendable {
 
     private func update() {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let enabled = hasCodexFocus()
+        let enabled = wantsDictation()
         if enabled ? expires > now + 400 : expires == 0 { return }
         let value = enabled ? now + 1500 : 0
         let command = Process()

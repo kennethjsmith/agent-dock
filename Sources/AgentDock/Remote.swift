@@ -133,6 +133,8 @@ enum RemoteMerge {
         var codex: Set<String> = []
         var refs: [String: RemoteRef] = [:]
         var initial: Set<String> = []
+        /// Terminal devices here whose tab is showing one of these chats right now.
+        var shownTTYs: Set<String> = []
     }
 
     static func key(_ host: String, _ tty: String) -> String { "\(host):\(tty)" }
@@ -150,6 +152,7 @@ enum RemoteMerge {
                 if let i = f.snapshot.interrupts[p.tty] { r.interrupts[k] = i }
                 if let s = f.snapshot.steps[p.tty] { r.steps[k] = s }
                 if let tab {
+                    if p.active { r.shownTTYs.insert(tab.tty) }
                     r.tabs.append(TermTab(windowID: tab.windowID, tabIndex: tab.tabIndex, frontmost: tab.frontmost,
                                           selected: tab.selected && p.active, tty: k, title: p.title))
                 }

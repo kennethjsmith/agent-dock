@@ -192,6 +192,7 @@ final class SessionStore: ObservableObject {
         let front = terminalIDs.contains(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
         let running = terminalIDs.contains { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
         let log = self.log, terminal = self.terminal, scanner = self.scanner, feeds = self.feeds
+        let dictation = dictationFocus
         io.async {
             let procs = ClaudeProcess.all()
             let ttys = scanner.scan(procs)
@@ -213,6 +214,7 @@ final class SessionStore: ObservableObject {
             let anyRemote = remote.contains { !$0.snapshot.panes.isEmpty }
             let scan = running && (!ttys.isEmpty || anyRemote) ? terminal.scan() : TerminalBridge.ScanResult(tabs: [], error: nil)
             let r = RemoteMerge.build(remote, tabs: scan.tabs, sshPorts: anyRemote ? Remote.sshPorts(procs) : [:])
+            dictation.remoteTTYs = r.shownTTYs
             var snap = Snap(ttys: ttys.merging(r.ttys) { a, _ in a }, hooks: hooks.merging(r.hooks) { a, _ in a },
                             interrupts: interrupts.merging(r.interrupts) { a, _ in a },
                             scan: TerminalBridge.ScanResult(tabs: scan.tabs + r.tabs, error: scan.error),
